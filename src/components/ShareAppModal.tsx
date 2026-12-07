@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, Copy, QrCode, Share2, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 
 const APP_URL = "https://vercel.app";
@@ -7,10 +8,6 @@ const APP_URL = "https://vercel.app";
 export function ShareAppButton() {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  const qrImageUrl =
-    "https://qrserver.com" +
-    encodeURIComponent(APP_URL);
 
   const handleShare = async () => {
     if (typeof navigator !== "undefined" && navigator.share) {
@@ -84,13 +81,13 @@ export function ShareAppButton() {
               Scan with any phone camera to open &amp; install the app
             </p>
 
-            <div className="mx-auto my-5 w-fit rounded-2xl bg-white p-3 shadow-md">
-              <img
-                src={qrImageUrl}
-                alt="QR code for vocal oli AI"
-                width={200}
-                height={200}
-                className="rounded-lg"
+            <div className="mx-auto my-5 w-fit rounded-2xl bg-white p-4 shadow-md">
+              <QRCodeSVG
+                value={APP_URL}
+                size={190}
+                bgColor="#ffffff"
+                fgColor="#09090b"
+                level="M"
               />
             </div>
 
