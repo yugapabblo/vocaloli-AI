@@ -107,7 +107,7 @@ export function Studio() {
         <div className="grid gap-6 sm:grid-cols-[1fr_auto] sm:items-end">
           <div className="space-y-2">
             <Label htmlFor="voice-name">Voice Name</Label>
-            <Input id="voice-name" placeholder="e.g. Amma's voice" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input id="voice-name" placeholder="e.g. Sheru Bhai's voice" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="flex items-center gap-3 rounded-lg border border-border px-4 py-2">
             <span className={lang === "en" ? "font-medium text-foreground" : "text-muted-foreground"}>English</span>
