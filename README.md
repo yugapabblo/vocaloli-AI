@@ -1,4 +1,4 @@
-# Kural Voice Playground
+# Vocal Oli
 
 Build a modern, dark-mode AI voice cloning web application called "Kural AI" designed for English and Tamil voices.
 
