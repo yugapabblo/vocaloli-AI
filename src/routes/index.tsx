@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AudioLines, Mic, Sparkles, Type } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Studio } from "@/components/studio/Studio";
+import { ShareAppButton } from "@/components/ShareAppModal";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -46,9 +47,12 @@ function Index() {
         <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
           vocal oli AI — <span className="font-tamil">ஒலி</span>, “sound” — clones how you sound in seconds, then speaks any English or Tamil text just like you.
         </p>
-        <Button variant="glow" size="lg" className="mt-10 h-14 rounded-full px-10 text-base" onClick={scrollToStudio}>
-          <Mic /> Start Cloning
-        </Button>
+        <div className="flex items-center gap-2">
+          <ShareAppButton />
+          <Button variant="outline" className="rounded-full" onClick={scrollToStudio}>
+            Voice Studio
+          </Button>
+        </div>
 
         <ol className="mt-20 grid gap-4 text-left sm:grid-cols-3">
           {STEPS.map((s, i) => (
