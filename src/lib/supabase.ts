@@ -7,19 +7,9 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
 
 export interface SavedVoice {
   id: string;
-  device_id: string;
+  user_id: string;
   voice_id: string;
   name: string;
   language: "en" | "ta";
   created_at: string;
-}
-
-export function getDeviceId(): string {
-  if (typeof window === "undefined") return "";
-  let id = localStorage.getItem("vocal_oli_device_id");
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem("vocal_oli_device_id", id);
-  }
-  return id;
 }
