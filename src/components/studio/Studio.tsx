@@ -32,7 +32,7 @@ const STAGES = [
   "Analyzing voice sample…",
   "Extracting vocal timbre…",
   "Training voice model…",
-  "Finalizing clone…",
+  "Finalizing clone… keka mudila (╥﹏╥)",
 ];
 
 const SARVAM_LANG: Record<Lang, "en-IN" | "ta-IN"> = {
@@ -261,7 +261,7 @@ export function Studio() {
       setError(
         messageFrom(
           e,
-          "Voice cloning failed. Try a longer, clearer sample.",
+          "Voice cloning failed. oluga pesu naaye🤬.",
         ),
       );
     } finally {
@@ -290,7 +290,7 @@ export function Studio() {
       setOutput(base64ToMp3(result.audio));
     } catch (e) {
       setError(
-        messageFrom(e, "Could not generate audio. Try again in a moment."),
+        messageFrom(e, "Could not generate audio. Try again in a moment.(iva sethu poita (×_×)"),
       );
     } finally {
       setGenerating(false);
@@ -616,7 +616,7 @@ export function Studio() {
             {output && (
               <WavePlayer
                 blob={output}
-                filename={`${name.trim() || "kural"}-speech.mp3`}
+                filename={`${name.trim() || "vocal-oli"}-speech.mp3`}
               />
             )}
           </div>
