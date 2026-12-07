@@ -3,7 +3,7 @@ import { Check, Copy, QrCode, Share2, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 
-const APP_URL = "https://vocal-oli-ai.vercel.app/";
+const APP_URL = "https://vocal-oli-ai.vercel.app";
 
 export function ShareAppButton() {
   const [open, setOpen] = useState(false);
