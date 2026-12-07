@@ -30,7 +30,7 @@ export function AuthCard() {
           },
         });
         if (signUpError) throw signUpError;
-        setMessage("Account created! You are now signed in.");
+        setMessage("Account created thango! You are now signed in.");
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -39,7 +39,7 @@ export function AuthCard() {
         if (signInError) throw signInError;
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed.");
+      setError(err instanceof Error ? err.message : " dai venna Authentication failed.");
     } finally {
       setLoading(false);
     }
@@ -49,7 +49,7 @@ export function AuthCard() {
     <div className="mx-auto max-w-md rounded-2xl border border-border bg-card/70 p-6 backdrop-blur-sm sm:p-8">
       <div className="mb-6 text-center">
         <h3 className="font-display text-2xl font-bold">
-          {isSignUp ? "Create your account" : "Welcome back"}
+          {isSignUp ? "Create your account" : "Welcome back chello"}
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
           {isSignUp
@@ -65,7 +65,7 @@ export function AuthCard() {
             <Input
               id="full-name"
               required
-              placeholder="e.g. Karthik"
+              placeholder="e.g. pabblo_the_great"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
             />
@@ -78,7 +78,7 @@ export function AuthCard() {
             id="auth-email"
             type="email"
             required
-            placeholder="you@example.com"
+            placeholder="pabblo@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
