@@ -68,7 +68,7 @@ export function Recorder({ audio, onAudio }: { audio: Blob | null; onAudio: (b: 
         if (s >= MAX) stop();
       }, 100);
     } catch {
-      setError("Microphone access was blocked. Allow it in your browser, or upload an audio file instead.");
+      setError("Dai vendru Microphone access was blocked. Allow it in your browser, or upload an audio file instead da tharkuri.");
       cleanup();
     }
   };
