@@ -72,7 +72,7 @@ function Index() {
         <Studio />
       </section>
       <footer className="relative border-t border-border py-8 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} yemma yei kural AI · English &amp; Tamil Voice Cloning Studio.
+        © {new Date().getFullYear()} yemma yei kural AI · English &amp; Tamil Voice Cloning Studio. Build by YUGABHARATHI
       </footer>
     </div>
   );
