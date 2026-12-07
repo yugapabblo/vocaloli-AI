@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Loader2, Sparkles, Wand2 } from "lucide-react";
+import { Check, Loader2, Sparkles, Trash2, Volume2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,6 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToMp3, toWav } from "@/lib/audio";
 import { createVoice, generateSpeech } from "@/lib/sarvam.functions";
+import { getDeviceId, supabase, type SavedVoice } from "@/lib/supabase";
 import { Recorder } from "./Recorder";
 import { WavePlayer } from "./WavePlayer";
 import { SCRIPTS, type Lang } from "./scripts";
@@ -49,9 +50,38 @@ export function Studio() {
   const [generating, setGenerating] = useState(false);
   const [output, setOutput] = useState<Blob | null>(null);
   const [error, setError] = useState("");
+  const [savedVoices, setSavedVoices] = useState<SavedVoice[]>([]);
 
   const runCreateVoice = useServerFn(createVoice);
   const runGenerateSpeech = useServerFn(generateSpeech);
+
+  useEffect(() => {
+    const loadVoices = async () => {
+      const deviceId = getDeviceId();
+      if (!deviceId) return;
+      const { data } = await supabase
+        .from("cloned_voices")
+        .select("*")
+        .eq("device_id", deviceId)
+        .order("created_at", { ascending: false });
+      if (data) setSavedVoices(data as SavedVoice[]);
+    };
+    loadVoices();
+  }, []);
+
+  const selectSavedVoice = (v: SavedVoice) => {
+    setVoiceId(v.voice_id);
+    setName(v.name);
+    setLang(v.language);
+    setCloned(true);
+    setOutput(null);
+    setTimeout(() => document.getElementById("playground")?.scrollIntoView({ behavior: "smooth" }), 50);
+  };
+
+  const deleteSavedVoice = async (id: string) => {
+    await supabase.from("cloned_voices").delete().eq("id", id);
+    setSavedVoices((prev) => prev.filter((v) => v.id !== id));
+  };
 
   const step1Done = name.trim().length > 0;
   const canClone = step1Done && !!sample && consent && !cloning;
@@ -70,6 +100,23 @@ export function Studio() {
       form.append("name", name.trim());
       form.append("language", SARVAM_LANG[lang]);
       const result = await runCreateVoice({ data: form });
+
+      const deviceId = getDeviceId();
+      const { data: inserted } = await supabase
+        .from("cloned_voices")
+        .insert({
+          device_id: deviceId,
+          voice_id: result.voice_id,
+          name: name.trim(),
+          language: lang,
+        })
+        .select()
+        .single();
+
+      if (inserted) {
+        setSavedVoices((prev) => [inserted as SavedVoice, ...prev]);
+      }
+
       setVoiceId(result.voice_id);
       setCloned(true);
       setTimeout(() => document.getElementById("playground")?.scrollIntoView({ behavior: "smooth" }), 50);
@@ -101,7 +148,49 @@ export function Studio() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      {/* Step 1 */}
+      {savedVoices.length > 0 && (
+        <section className={card}>
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-display text-lg font-semibold flex items-center gap-2">
+              <Volume2 className="size-5 text-primary" /> My Saved Voices
+            </h3>
+            <span className="text-xs text-muted-foreground">{savedVoices.length} saved</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {savedVoices.map((v) => {
+              const isSelected = cloned && voiceId === v.voice_id;
+              return (
+                <div
+                  key={v.id}
+                  className={`flex items-center justify-between rounded-xl border p-3 transition ${
+                    isSelected ? "border-primary bg-primary/10" : "border-border bg-background/50 hover:border-primary/50"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => selectSavedVoice(v)}
+                    className="flex flex-1 flex-col text-left"
+                  >
+                    <span className="font-medium text-foreground">{v.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {v.language === "ta" ? "தமிழ் (Tamil)" : "English"} · Click to use
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${v.name}`}
+                    onClick={() => deleteSavedVoice(v.id)}
+                    className="ml-2 rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className={card}>
         <StepHeader n={1} title="Setup" done={step1Done} active />
         <div className="grid gap-6 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -121,7 +210,6 @@ export function Studio() {
         </div>
       </section>
 
-      {/* Step 2 */}
       <section className={card}>
         <StepHeader n={2} title="Calibration Recording" done={!!sample && consent} active={step1Done} />
         <div className="relative mb-6 overflow-hidden rounded-xl border border-primary/40 bg-gradient-card p-5 shadow-glow">
@@ -144,69 +232,53 @@ export function Studio() {
         <Recorder audio={sample} onAudio={setSample} />
         <label className="mt-6 flex cursor-pointer items-start gap-3 text-sm">
           <Checkbox checked={consent} onCheckedChange={(c) => setConsent(c === true)} className="mt-0.5" />
-          <span>I confirm I have permission to clone this voice.</span>
-        </label>
-        <Button variant="glow" size="lg" className="mt-6 w-full rounded-full" disabled={!canClone} onClick={createClone}>
-          {cloning ? <Loader2 className="animate-spin" /> : <Sparkles />} Create Voice Clone
-        </Button>
-        {!canClone && !cloning && !cloned && (
-          <p className="mt-2 text-center text-xs text-muted-foreground">
-            {!step1Done ? "Add a voice name" : !sample ? "Record or upload a sample" : "Tick the permission box"} to continue.
-          </p>
-        )}
-        {cloning && (
-          <div className="mt-6 space-y-3" role="status">
-            <div className="flex h-16 items-center justify-center gap-1">
-              {Array.from({ length: 24 }).map((_, i) => (
-                <div key={i} className="w-1.5 animate-wave rounded-full bg-gradient-brand" style={{ animationDelay: `${i * 60}ms` }} />
-              ))}
-            </div>
-            <p className="text-center text-sm text-muted-foreground">{STAGES[stage]}</p>
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-              <div className="h-full animate-fill bg-gradient-brand" />
-            </div>
-          </div>
-        )}
-        {error && !cloning && <p className="mt-3 text-center text-sm text-destructive">{error}</p>}
-      </section>
+I confirm I have permission to clone this voice.
 
-      {/* Step 3 */}
-      <section id="playground" className={`${card} ${cloned ? "" : "pointer-events-none opacity-40"}`} aria-disabled={!cloned}>
-        <StepHeader n={3} title="Voice Playground" done={!!output} active={cloned} />
-        {cloned ? (
-          <div className="space-y-6">
-            <p className="text-sm text-muted-foreground">
-              Voice <span className="font-medium text-foreground">"{name}"</span> is ready. Type in English or Tamil.
-            </p>
-            <Textarea
-              aria-label="Text to speak"
-              rows={4}
-              maxLength={MAX_TEXT}
-              placeholder="வணக்கம்! Hello, this is my cloned voice…"
-              className="font-tamil text-base"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <div className="grid gap-6 sm:grid-cols-2">
-              <div className="space-y-3">
-                <div className="flex justify-between text-sm"><span>Speed</span><span className="text-muted-foreground">{speed.toFixed(1)}×</span></div>
-                <Slider aria-label="Speed" min={0.5} max={2} step={0.1} value={[speed]} onValueChange={(v) => setSpeed(v[0] ?? 1)} />
-              </div>
-              <div className="space-y-3">
-                <div className="flex justify-between text-sm"><span>Stability</span><span className="text-muted-foreground">{Math.round(stability * 100)}%</span></div>
-                <Slider aria-label="Stability" min={0} max={1} step={0.05} value={[stability]} onValueChange={(v) => setStability(v[0] ?? 0.6)} />
-              </div>
-            </div>
-            <Button variant="glow" size="lg" className="w-full rounded-full" disabled={!text.trim() || generating} onClick={generate}>
-              {generating ? <Loader2 className="animate-spin" /> : <Wand2 />} Generate Audio
-            </Button>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            {output && <WavePlayer blob={output} filename={`${name.trim() || "kural"}-speech.mp3`} />}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">Create your voice clone to unlock the playground.</p>
-        )}
-      </section>
-    </div>
-  );
+
+{cloning ?  : } Create Voice Clone
+
+{!canClone && !cloning && !cloned && (
+{!step1Done ? "Add a voice name" : !sample ? "Record or upload a sample" : "Tick the permission box"} to continue.
+)}
+{cloning && (
+
+
+{Array.from({ length: 24 }).map((_, i) => (
+<div key={i} className="w-1.5 animate-wave rounded-full bg-gradient-brand" style={{ animationDelay: ${i * 60}ms }} />
+))}
+{STAGES[stage]}
+)}
+{error && !cloning && {error}}
+{cloned ? (
+Voice "{name}" is ready. Type in English or Tamil.
+<Textarea
+aria-label="Text to speak"
+rows={4}
+maxLength={MAX_TEXT}
+placeholder="வணக்கம்! Hello, this is my cloned voice…"
+className="font-tamil text-base"
+value={text}
+onChange={(e) => setText(e.target.value)}
+/>
+
+
+Speed{speed.toFixed(1)}×
+<Slider aria-label="Speed" min={0.5} max={2} step={0.1} value={[speed]} onValueChange={(v) => setSpeed(v[0] ?? 1)} />
+
+
+Stability{Math.round(stability * 100)}%
+<Slider aria-label="Stability" min={0} max={1} step={0.05} value={[stability]} onValueChange={(v) => setStability(v[0] ?? 0.6)} />
+
+
+<Button variant="glow" size="lg" className="w-full rounded-full" disabled={!text.trim() || generating} onClick={generate}>
+{generating ?  : } Generate Audio
+
+{error && {error}}
+{output && <WavePlayer blob={output} filename={${name.trim() || "kural"}-speech.mp3} />}
+
+) : (
+Create your voice clone to unlock the playground.
+)}
+
+);
 }
