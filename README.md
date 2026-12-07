@@ -1,23 +1,113 @@
-# Vocal Oli
+# 🎙️ Vocaloli-AI
 
-Build a modern, dark-mode AI voice cloning web application called "Kural AI" designed for English and Tamil voices.
+> **[Insert a crisp one-line summary of what Vocaloli-AI does — e.g., Real-time AI voice assistant, text-to-speech engine, or voice cloning toolkit.]**
 
-1. Landing Page:
+[![License](https://shields.io)](LICENSE)
+[![Python](https://shields.io)](https://python.org)
+[![GitHub Stars](https://shields.io)](https://github.com/yugapabblo/vocaloli-AI)
 
-Clean, sleek dark theme (deep charcoal background with glowing blue and purple accents).
+---
 
-Hero section explaining the 3 simple steps: "1. Read a guided phrase → 2. Clone your voice → 3. Type anything in Tamil or English to hear it in your voice."
+## ✨ Features
 
-A prominent "Start Cloning" button that scrolls down or opens the Voice Studio.
+- **Core Capability 1:** Describe the main functionality (e.g., *Low-latency speech-to-text and natural voice synthesis*).
+- **Core Capability 2:** Highlight key models or integrations (e.g., *Supports Whisper, Piper, Coqui TTS, or OpenAI-compatible APIs*).
+- **Customizable Voices:** Explain voice presets, pitch/speed controls, or custom model loading.
+- **Easy Deployment:** Run locally via CLI, Web UI, or Docker.
 
-2. The Voice Studio (3-Step Interactive Flow):
+---
 
-Step 1 (Setup): An input box for the Voice Name and a toggle switch between English and Tamil.
+## 🛠️ Tech Stack
 
-Step 2 (Calibration Recording): Display a highlighted "Read This Phrase" card with a sample paragraph (include 2 switchable sample scripts for English and 2 for Tamil in Tamil script). Below the script, build a working microphone recorder with a live soundwave animation, a 15-second timer, a "Record / Stop" button, a "Play Back" button to listen to what was just recorded, and an option to upload an audio file instead. Include a mandatory checkbox: "I confirm I have permission to clone this voice."
+- **Language:** Python / TypeScript *(update as needed)*
+- **AI / Audio Frameworks:** PyTorch, Whisper, TTS, FFmpeg *(update as needed)*
+- **Interface:** Gradio / FastAPI / React *(update as needed)*
 
-Step 3 (Voice Playground): Once the user clicks "Create Voice Clone", show a realistic loading animation for 3 seconds, then unlock a text-to-speech box. Here, the user can type any text in English or Tamil, adjust Speed and Stability sliders, and click "Generate Audio" to play back a simulated audio clip with a waveform player and download button.
+---
 
+## 🚀 Getting Started
 
+### Prerequisites
 
+Make sure you have the following installed:
+- **Python 3.10+** (or Node.js if applicable)
+- **FFmpeg** (required for audio processing)
+- **CUDA-enabled GPU** *(optional, for faster inference)*
 
+### Installation
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com
+   cd vocaloli-AI
+   ```
+
+2. **Create a virtual environment and activate it:**
+   ```bash
+   python -m venv venv
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   ```
+
+3. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. **Configure environment variables:**
+   ```bash
+   cp .env.example .env
+   # Open .env and add your API keys or model paths
+   ```
+
+---
+
+## 💻 Usage
+
+Run the application using:
+
+```bash
+python main.py
+```
+
+*(Add CLI flags, API endpoint examples, or screenshots/GIFs of the UI here to show how users interact with the project.)*
+
+---
+
+## 📂 Project Structure
+
+```text
+vocaloli-AI/
+├── src/                # Core application logic and models
+├── configs/            # Configuration files and voice presets
+├── tests/              # Unit and integration tests
+├── .env.example        # Environment variable template
+├── requirements.txt    # Python dependencies
+└── README.md           # Project documentation
+```
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Initial release with core voice pipeline
+- [ ] Add multi-language support
+- [ ] Implement real-time streaming mode
+- [ ] Add Docker support
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome! Feel free to open an issue or submit a pull request:
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+---
+
+## 📄 License
+
+Distributed under the MIT License. See `LICENSE` for more information.
