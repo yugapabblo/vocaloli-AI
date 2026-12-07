@@ -6,9 +6,9 @@ import { Studio } from "@/components/studio/Studio";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "yemma yei kural AI — Clone your voice in English & Tamil" },
+      { title: "vocal oli AI — Clone your voice in English & Tamil" },
       { name: "description", content: "Read a phrase, clone your voice, and hear any English or Tamil text spoken in your own voice." },
-      { property: "og:title", content: "yemma yei kural AI — Voice cloning for English & Tamil" },
+      { property: "og:title", content: "vocal oli AI — Voice cloning for English & Tamil" },
       { property: "og:description", content: "Read a phrase, clone your voice, and hear any English or Tamil text in your voice." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/")({
 
 const STEPS = [
   { icon: Mic, title: "Read a guided phrase", body: "Speak a short script for 15 seconds, or upload a clip." },
-  { icon: Sparkles, title: "Clone your voice", body: "yemma yei kural AI learns your tone, pitch and rhythm." },
+  { icon: Sparkles, title: "Clone your voice", body: "vocal oli AI learns your tone, pitch and rhythm." },
   { icon: Type, title: "Type anything", body: "Write in Tamil or English and hear it in your voice." },
 ];
 
@@ -31,7 +31,7 @@ function Index() {
       <header className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-6">
         <div className="flex min-w-0 items-center gap-2 font-display text-lg font-semibold">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-brand"><AudioLines className="size-4 text-primary-foreground" /></span>
-          <span>yemma yei kural <span className="text-gradient">AI</span></span>
+          <span>vocal oli <span className="text-gradient">AI</span></span>
         </div>
         <Button variant="outline" className="rounded-full" onClick={scrollToStudio}>Voice Studio</Button>
       </header>
@@ -44,7 +44,7 @@ function Index() {
           Your voice, <span className="text-gradient">in every word.</span>
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
-          yemma yei kural AI — <span className="font-tamil">குரல்</span>, “voice” — clones how you sound in seconds, then speaks any English or Tamil text just like you.
+          vocal oli AI — <span className="font-tamil">ஒலி</span>, “sound” — clones how you sound in seconds, then speaks any English or Tamil text just like you.
         </p>
         <Button variant="glow" size="lg" className="mt-10 h-14 rounded-full px-10 text-base" onClick={scrollToStudio}>
           <Mic /> Start Cloning
@@ -72,7 +72,7 @@ function Index() {
         <Studio />
       </section>
       <footer className="relative border-t border-border py-8 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} yemma yei kural AI · English &amp; Tamil Voice Cloning Studio. Build by YUGABHARATHI
+        © {new Date().getFullYear()} vocal oli AI · English &amp; Tamil Voice Cloning Studio. Build by YUGABHARATHI.VS
       </footer>
     </div>
   );
