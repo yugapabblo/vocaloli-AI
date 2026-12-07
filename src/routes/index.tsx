@@ -72,7 +72,7 @@ function Index() {
         <Studio />
       </section>
       <footer className="relative border-t border-border py-8 text-center text-xs text-muted-foreground">
-        yemma yei kural AI · Voice cloning and speech run on the Sarvam API.
+        © {new Date().getFullYear()} yemma yei kural AI · English &amp; Tamil Voice Cloning Studio.
       </footer>
     </div>
   );
