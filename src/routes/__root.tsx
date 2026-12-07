@@ -86,6 +86,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "preconnect", href: "https://googleapis.com" },
       { rel: "preconnect", href: "https://gstatic.com", crossOrigin: "anonymous" },
+      { rel: "manifest", href: "/manifest.json" },
       { rel: "stylesheet", href: "https://googleapis.com" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
