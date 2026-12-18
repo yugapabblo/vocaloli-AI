@@ -399,7 +399,9 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const cached = demoCache.get(data.id);
+    // Bump the cache key whenever the synthesis profile changes so old previews are not reused.
+    const cacheKey = "clean-audio-v2:" + data.id;
+    const cached = demoCache.get(cacheKey);
     if (cached) return { audio: cached };
 
     const res = await fetch(DEMO_TTS_URL, {
@@ -409,10 +411,15 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
         "api-subscription-key": apiKey(),
       },
       body: JSON.stringify({
-        inputs: [data.text],
-        target_language_code: data.language_code,
+        text: data.text,
+        language_code: data.language_code,
         speaker: data.speaker,
         model: "bulbul:v3",
+        pace: 1,
+        temperature: 0.35,
+        speech_sample_rate: 44100,
+        output_audio_codec: "wav",
+        enable_preprocessing: true,
       }),
     });
 
@@ -430,6 +437,6 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
       throw new Error("No demo audio was returned.");
     }
 
-    demoCache.set(data.id, audio);
+    demoCache.set(cacheKey, audio);
     return { audio };
   });
