@@ -11,6 +11,7 @@ import {
 import { type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { VocalChordBackdrop } from "@/components/VocalChordBackdrop";
 
 function NotFoundComponent() {
   return (
@@ -116,7 +117,12 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      <div className="relative isolate min-h-screen">
+        <VocalChordBackdrop />
+        <div className="relative z-10 min-h-screen">
+          <Outlet />
+        </div>
+      </div>
     </QueryClientProvider>
   );
 }
