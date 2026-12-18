@@ -119,6 +119,8 @@ export function VocalChordBackdrop() {
   const voiceActiveRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const paletteRef = useRef<[string, string, string]>(["#38bdf8", "#818cf8", "#c084fc"]);
+  const paletteFromRef = useRef<[string, string, string]>(["#38bdf8", "#818cf8", "#c084fc"]);
+  const paletteStartedAtRef = useRef(0);
   const lastButtonSoundRef = useRef(0);
 
   useEffect(() => {
@@ -195,14 +197,35 @@ export function VocalChordBackdrop() {
       return height * band + (primary + secondary + detail + travelling) * baseAmplitude * activeScale * envelope + pulseLift;
     };
 
-    const makeGradient = () => {
-      const [first, middle, last] = paletteRef.current;
+    const paletteAt = (normalizedX: number, now: number): [string, string, string] => {
+      const elapsed = now - paletteStartedAtRef.current;
+      if (paletteStartedAtRef.current === 0 || elapsed >= 1320) return paletteRef.current;
+      const progress = clamp(elapsed / 1320, 0, 1);
+      const front = -0.12 + progress * 1.24;
+      const local = clamp((front - normalizedX + 0.075) / 0.15, 0, 1);
+      const blend = local * local * (3 - 2 * local);
+      const toRgb = (hex: string) => {
+        const value = Number.parseInt(hex.slice(1), 16);
+        return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+      };
+      const from = paletteFromRef.current;
+      const to = paletteRef.current;
+      return from.map((oldColor, index) => {
+        const a = toRgb(oldColor);
+        const b = toRgb(to[index]);
+        const rgb = a.map((channel, i) => Math.round(channel + (b[i] - channel) * blend));
+        return "#" + rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("");
+      }) as [string, string, string];
+    };
+
+    const makeGradient = (now: number) => {
       const gradient = ctx.createLinearGradient(0, height * 0.3, width, height * 0.72);
-      gradient.addColorStop(0, first);
-      gradient.addColorStop(0.27, middle);
-      gradient.addColorStop(0.56, last);
-      gradient.addColorStop(0.79, middle);
-      gradient.addColorStop(1, first);
+      const stops: Array<[number, number]> = [[0, 0], [0.27, 0.27], [0.56, 0.56], [0.79, 0.79], [1, 1]];
+      for (const [stop, x] of stops) {
+        const [first, middle, last] = paletteAt(x, now);
+        const color = stop < 0.14 || stop > 0.9 ? first : stop < 0.43 || stop > 0.68 ? middle : last;
+        gradient.addColorStop(stop, color);
+      }
       return gradient;
     };
 
@@ -287,7 +310,7 @@ export function VocalChordBackdrop() {
         ctx.lineTo(point.x, point.y + halfWidth + offset);
       }
       ctx.closePath();
-      const [first, middle, last] = paletteRef.current;
+      const [first, middle, last] = paletteAt(0.5, now);
       const fillGradient = ctx.createLinearGradient(0, height * 0.3, 0, height * 0.72);
       fillGradient.addColorStop(0, colorWithAlpha(first, isMain ? 0.055 : 0.025));
       fillGradient.addColorStop(0.48, colorWithAlpha(middle, isMain ? 0.19 : 0.065));
@@ -376,7 +399,7 @@ export function VocalChordBackdrop() {
       ctx.clearRect(0, 0, width, height);
       drawBackgroundHaze(seconds, voiceIntensity);
       drawDust(seconds, voiceIntensity);
-      const gradient = makeGradient();
+      const gradient = makeGradient(timestamp);
       drawRibbon(0, seconds, voiceIntensity, gradient, timestamp);
       drawRibbon(2, seconds, voiceIntensity, gradient, timestamp);
       drawRibbon(1, seconds, voiceIntensity, gradient, timestamp);
@@ -459,7 +482,11 @@ export function VocalChordBackdrop() {
       ) {
         return;
       }
+      // Start the new palette at the left edge; its colour front travels with
+      // the same click pulse that visibly bends the ribbons.
+      paletteFromRef.current = paletteAt(1, performance.now());
       paletteRef.current = [colors[0], colors[1], colors[2]];
+      paletteStartedAtRef.current = performance.now();
       requestDraw();
     };
 
