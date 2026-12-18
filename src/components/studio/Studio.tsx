@@ -102,6 +102,7 @@ export function Studio() {
 
   const [name, setName] = useState("");
   const [lang, setLang] = useState<Lang>("en");
+  const [outputLang, setOutputLang] = useState<Lang>("en");
   const [scriptIdx, setScriptIdx] = useState(0);
   const [sample, setSample] = useState<Blob | null>(null);
   const [consent, setConsent] = useState(false);
@@ -192,6 +193,7 @@ export function Studio() {
 
     setName("");
     setLang("en");
+    setOutputLang("en");
     setScriptIdx(0);
     setSample(null);
     setConsent(false);
@@ -295,6 +297,7 @@ export function Studio() {
     setVoiceId(voice.voice_id);
     setName(voice.name);
     setLang(voice.language);
+    setOutputLang(voice.language);
     setScriptIdx(0);
     setSample(null);
     setQualityReport(null);
@@ -445,6 +448,7 @@ export function Studio() {
     cloneRequestRef.current += 1;
     generateRequestRef.current += 1;
     setLang(nextLang);
+    setOutputLang(nextLang);
     setScriptIdx(0);
     setSample(null);
     setConsent(false);
@@ -487,6 +491,7 @@ export function Studio() {
       form.append("file", new File([wav], "reference.wav", { type: "audio/wav" }));
       form.append("name", nameToSave);
       form.append("language", SARVAM_LANG[languageToSave]);
+      form.append("permission_confirmed", "true");
 
       // The server creates the provider voice and persists ownership in one operation.
       const result = await runCreateVoice({ data: form });
@@ -497,6 +502,7 @@ export function Studio() {
 
       const savedVoice = result.saved_voice as SavedVoice;
       setVoiceId(result.voice_id);
+      setOutputLang(languageToSave);
       setCloned(true);
       setOutput(null);
       setSample(sampleToClone);
@@ -572,7 +578,7 @@ export function Studio() {
   const generate = async () => {
     const textToGenerate = text.trim();
     const voiceIdToUse = voiceId;
-    const languageToUse = lang;
+    const languageToUse = outputLang;
     const paceToUse = speed;
     const ownerId = user.id;
 
@@ -809,7 +815,7 @@ export function Studio() {
               {/* Segmented Luxury Language Selector */}
               <div className="space-y-2">
                 <span className="block text-xs uppercase tracking-wider text-muted-foreground">
-                  Language
+                  Reference language
                 </span>
                 <div className="inline-flex rounded-xl border border-white/10 bg-black/40 p-1">
                   <button
@@ -1147,7 +1153,7 @@ export function Studio() {
               <div className="space-y-6">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>SCRIPT INPUT (TAMIL OR ENGLISH)</span>
+                    <span>SCRIPT INPUT · {outputLang === "ta" ? "TAMIL" : "ENGLISH"}</span>
                     <span>
                       {text.length} / {MAX_TEXT}
                     </span>
@@ -1157,14 +1163,56 @@ export function Studio() {
                     rows={4}
                     maxLength={MAX_TEXT}
                     disabled={generating}
-                    placeholder="வணக்கம்! Hello, type anything to hear it spoken in your cloned voice…"
-                    className="rounded-2xl border-white/10 bg-black/40 p-4 font-tamil text-base focus-visible:border-primary"
+                    placeholder={outputLang === "ta" ? "வணக்கம்! உங்கள் குரலில் பேச வேண்டிய உரையை இங்கே உள்ளிடுங்கள்…" : "Hello! Type what you want your cloned voice to say…"}
+                    className={"rounded-2xl border-white/10 bg-black/40 p-4 text-base focus-visible:border-primary " + (outputLang === "ta" ? "font-tamil" : "")}
                     value={text}
                     onChange={(event) => {
                       setText(event.target.value);
                       setGenerateError("");
                     }}
                   />
+                </div>
+
+                <div className="rounded-2xl border border-white/5 bg-black/30 p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <Label className="font-medium">Output language</Label>
+                    <span className="text-xs text-muted-foreground">
+                      Reference: {lang === "ta" ? "Tamil" : "English"}
+                    </span>
+                  </div>
+                  <div className="inline-flex rounded-xl border border-white/10 bg-black/40 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setOutputLang("en")}
+                      disabled={generating}
+                      aria-pressed={outputLang === "en"}
+                      className={
+                        "rounded-lg px-4 py-2 text-sm font-medium transition-all " +
+                        (outputLang === "en"
+                          ? "bg-gradient-brand text-primary-foreground shadow-md"
+                          : "text-muted-foreground hover:text-foreground")
+                      }
+                    >
+                      English
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOutputLang("ta")}
+                      disabled={generating}
+                      aria-pressed={outputLang === "ta"}
+                      className={
+                        "rounded-lg px-4 py-2 font-tamil text-sm font-medium transition-all " +
+                        (outputLang === "ta"
+                          ? "bg-gradient-brand text-primary-foreground shadow-md"
+                          : "text-muted-foreground hover:text-foreground")
+                      }
+                    >
+                      தமிழ்
+                    </button>
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                    Keep the speaker's vocal identity while adapting pronunciation and rhythm to the selected language.
+                  </p>
                 </div>
 
                 <div className="rounded-2xl border border-white/5 bg-black/30 p-5">
