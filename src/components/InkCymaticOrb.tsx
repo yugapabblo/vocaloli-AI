@@ -18,20 +18,25 @@ export function InkCymaticOrb({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    ctx.scale(dpr, dpr);
+    // Avoid oversized Retina canvases; this orb is a decorative visual, not a photo.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
     let animId = 0;
+    let lastFrame = 0;
     let phase = Math.random() * Math.PI * 2;
     let smoothEnergy = 0;
+    let disposed = false;
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reducedMotion = motionQuery.matches;
 
-    const render = () => {
+    const renderFrame = () => {
       phase += 0.018 + smoothEnergy * 0.06;
 
       let rawEnergy = 0;
@@ -137,11 +142,59 @@ export function InkCymaticOrb({
       ctx.fillRect(0, 0, size, size);
 
       ctx.restore();
-      animId = window.requestAnimationFrame(render);
     };
 
-    animId = window.requestAnimationFrame(render);
-    return () => window.cancelAnimationFrame(animId);
+    const tick = (timestamp: number) => {
+      animId = 0;
+      if (disposed || document.hidden || !isPlaying) return;
+
+      // One active orb at 30fps is enough for smooth voice-reactive motion.
+      if (timestamp - lastFrame >= 32) {
+        lastFrame = timestamp;
+        renderFrame();
+      }
+      animId = window.requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      if (isPlaying && !reducedMotion && !document.hidden && !animId) {
+        lastFrame = 0;
+        animId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId) window.cancelAnimationFrame(animId);
+        animId = 0;
+      } else {
+        start();
+      }
+    };
+
+    const handleMotionPreference = (event: MediaQueryListEvent) => {
+      reducedMotion = event.matches;
+      if (reducedMotion) {
+        if (animId) window.cancelAnimationFrame(animId);
+        animId = 0;
+        renderFrame();
+      } else {
+        start();
+      }
+    };
+
+    // Preview orbs are painted once and then stay still, instead of running idle RAF loops.
+    renderFrame();
+    if (isPlaying) start();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    motionQuery.addEventListener?.("change", handleMotionPreference);
+
+    return () => {
+      disposed = true;
+      if (animId) window.cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      motionQuery.removeEventListener?.("change", handleMotionPreference);
+    };
   }, [colors, isPlaying, analyser, size]);
 
   return (
