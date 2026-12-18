@@ -6,7 +6,7 @@ interface Pulse {
   strength: number;
 }
 
-interface VoiceStateEvent extends CustomEvent<{ active: boolean }> {}
+type VoiceStateEvent = CustomEvent<{ active: boolean }>;
 
 function createThud(context: AudioContext) {
   const now = context.currentTime;
@@ -33,63 +33,202 @@ function createThud(context: AudioContext) {
   oscillator.stop(now + 0.18);
 }
 
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
+
 export function VocalChordBackdrop() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glowCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const coreCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const auraRef = useRef<HTMLDivElement | null>(null);
   const pulsesRef = useRef<Pulse[]>([]);
   const voiceActiveRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const lastButtonSoundRef = useRef(0);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d", { alpha: true });
-    if (!canvas || !context) return;
+    const glowCanvas = glowCanvasRef.current;
+    const coreCanvas = coreCanvasRef.current;
+    const glowContext = glowCanvas?.getContext("2d", { alpha: true });
+    const coreContext = coreCanvas?.getContext("2d", { alpha: true });
 
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.6);
-    let animationFrame = 0;
-    let previousFrame = 0;
-    let reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!glowCanvas || !coreCanvas || !glowContext || !coreContext) return;
+
+    let width = Math.max(1, window.innerWidth);
+    let viewportHeight = Math.max(1, window.innerHeight);
+    let bandHeight = clamp(Math.round(viewportHeight * 0.58), 320, 520);
+    // A modest backing resolution keeps the full-screen effect inexpensive on high-DPI devices.
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.2);
     let barCount = 0;
-    let grainPattern: CanvasPattern | null = null;
+    let animationFrame = 0;
+    let lastFrameTime = 0;
+    let reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let disposed = false;
 
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      pixelRatio = Math.min(window.devicePixelRatio || 1, 1.6);
-      canvas.width = Math.max(1, Math.floor(width * pixelRatio));
-      canvas.height = Math.max(1, Math.floor(height * pixelRatio));
+    const resizeCanvas = (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => {
+      canvas.width = Math.max(1, Math.round(width * pixelRatio));
+      canvas.height = Math.max(1, Math.round(bandHeight * pixelRatio));
       canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      barCount = Math.max(72, Math.min(210, Math.ceil(width / 10.5)));
+      canvas.style.height = `${bandHeight}px`;
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    };
 
-      const grainCanvas = document.createElement("canvas");
-      grainCanvas.width = 128;
-      grainCanvas.height = 128;
-      const grainContext = grainCanvas.getContext("2d");
-      if (grainContext) {
-        const image = grainContext.createImageData(128, 128);
-        for (let i = 0; i < image.data.length; i += 4) {
-          const shade = 110 + Math.floor(Math.random() * 145);
-          image.data[i] = shade;
-          image.data[i + 1] = shade;
-          image.data[i + 2] = shade;
-          image.data[i + 3] = 70;
+    const clearCanvases = () => {
+      glowContext.clearRect(0, 0, width, bandHeight);
+      coreContext.clearRect(0, 0, width, bandHeight);
+      if (auraRef.current) auraRef.current.style.opacity = "0";
+    };
+
+    const draw = (timestamp: number) => {
+      animationFrame = 0;
+      if (disposed || document.hidden) return;
+
+      // Render at up to 30fps. The effect is dormant between interactions and playback.
+      if (!reducedMotion && timestamp - lastFrameTime < 32) {
+        animationFrame = window.requestAnimationFrame(draw);
+        return;
+      }
+      lastFrameTime = timestamp;
+
+      const now = timestamp || performance.now();
+      pulsesRef.current = pulsesRef.current.filter(
+        (pulse) => now - pulse.startedAt < pulse.duration,
+      );
+      const voiceActive = voiceActiveRef.current;
+      const isActive = voiceActive || pulsesRef.current.length > 0;
+
+      if (!isActive) {
+        clearCanvases();
+        return;
+      }
+
+      if (auraRef.current) auraRef.current.style.opacity = voiceActive ? "0.9" : "0.62";
+
+      const centerY = bandHeight * 0.5;
+      const gap = width / barCount;
+      const lineWidth = clamp(gap * 0.2, 2.1, 4.2);
+      const gradient = coreContext.createLinearGradient(0, 0, width, 0);
+      gradient.addColorStop(0, "#6388ff");
+      gradient.addColorStop(0.28, "#818cf8");
+      gradient.addColorStop(0.58, "#a78bfa");
+      gradient.addColorStop(0.82, "#d18bf2");
+      gradient.addColorStop(1, "#8b86ff");
+
+      glowContext.clearRect(0, 0, width, bandHeight);
+      coreContext.clearRect(0, 0, width, bandHeight);
+      glowContext.beginPath();
+      coreContext.beginPath();
+
+      for (let i = 0; i < barCount; i++) {
+        const x = (i + 0.5) * gap;
+        const normalizedX = x / Math.max(1, width);
+        const phase = now * 0.0021 + i * 0.31;
+        const slowMotion = 0.5 + 0.5 * Math.sin(phase * 0.52 + i * 0.035);
+        const fineMotion = Math.abs(Math.sin(phase * 1.35 + normalizedX * 8));
+
+        let pulseEnergy = 0;
+        for (const pulse of pulsesRef.current) {
+          const progress = reducedMotion
+            ? 0.5
+            : clamp((now - pulse.startedAt) / pulse.duration, 0, 1);
+          const front = -0.12 + progress * 1.25;
+          const distance = normalizedX - front;
+          const spread = 0.085;
+          const primaryBeat = Math.exp(-(distance * distance) / (2 * spread * spread));
+          const secondaryDistance = distance + 0.13;
+          const secondaryBeat =
+            0.58 * Math.exp(-(secondaryDistance * secondaryDistance) / (2 * spread * spread));
+          const trailingRipple =
+            distance < 0
+              ? Math.exp(distance * 4.2) * 0.11 * Math.abs(Math.sin(phase * 1.2))
+              : 0;
+          pulseEnergy = Math.max(
+            pulseEnergy,
+            (primaryBeat + secondaryBeat + trailingRipple) * pulse.strength,
+          );
         }
-        grainContext.putImageData(image, 0, 0);
-        grainPattern = context.createPattern(grainCanvas, "repeat");
+
+        // A pair of soft peaks travels across the bars like a heartbeat moving through sound.
+        const beatPhase = ((now / 980 - normalizedX * 0.72) % 1 + 1) % 1;
+        const lub = Math.exp(-((beatPhase - 0.13) ** 2) / (2 * 0.055 ** 2));
+        const dub =
+          0.62 * Math.exp(-((beatPhase - 0.29) ** 2) / (2 * 0.075 ** 2));
+        const heartbeat = clamp(lub + dub, 0, 1.2);
+
+        const voiceMotion = voiceActive
+          ? 30 + heartbeat * 132 + slowMotion * 26 + fineMotion * 22
+          : 0;
+        const interactionMotion = pulseEnergy * (26 + 190 * (0.35 + fineMotion * 0.65));
+        const heightValue = clamp(
+          4 + voiceMotion + interactionMotion,
+          3,
+          bandHeight * 0.84,
+        );
+        const centerWobble = Math.sin(phase * 0.34) * (voiceActive ? 5.5 : 2.5);
+        const top = centerY + centerWobble - heightValue / 2;
+        const bottom = centerY + centerWobble + heightValue / 2;
+
+        glowContext.moveTo(x, top);
+        glowContext.lineTo(x, bottom);
+        coreContext.moveTo(x, top);
+        coreContext.lineTo(x, bottom);
+      }
+
+      // One wide, blurred pass creates the soft luminous projection without per-bar shadows.
+      glowContext.strokeStyle = gradient;
+      glowContext.lineCap = "round";
+      glowContext.lineJoin = "round";
+      glowContext.lineWidth = clamp(lineWidth * 3.8, 8, 16);
+      glowContext.globalAlpha = voiceActive ? 0.42 : 0.32;
+      glowContext.stroke();
+      glowContext.globalAlpha = 1;
+
+      // A restrained crisp core keeps the waveform legible through the glow.
+      coreContext.strokeStyle = gradient;
+      coreContext.lineCap = "round";
+      coreContext.lineJoin = "round";
+      coreContext.lineWidth = lineWidth;
+      coreContext.globalAlpha = voiceActive ? 0.78 : 0.67;
+      coreContext.stroke();
+      coreContext.globalAlpha = 1;
+
+      if (!reducedMotion && (voiceActiveRef.current || pulsesRef.current.length > 0)) {
+        animationFrame = window.requestAnimationFrame(draw);
       }
     };
 
+    const requestDraw = () => {
+      if (disposed || document.hidden) return;
+      if (reducedMotion) {
+        if (animationFrame) window.cancelAnimationFrame(animationFrame);
+        animationFrame = 0;
+        draw(performance.now());
+        return;
+      }
+      if (!animationFrame) animationFrame = window.requestAnimationFrame(draw);
+    };
+
+    const resize = () => {
+      width = Math.max(1, window.innerWidth);
+      viewportHeight = Math.max(1, window.innerHeight);
+      bandHeight = clamp(Math.round(viewportHeight * 0.58), 320, 520);
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 1.2);
+      // Fewer, wider bars read as a soft vocal projection and cost less to render.
+      barCount = clamp(Math.ceil(width / 20), 42, 88);
+      resizeCanvas(glowCanvas, glowContext);
+      resizeCanvas(coreCanvas, coreContext);
+      requestDraw();
+    };
+
     const addPulse = (strength = 1) => {
+      // Respect reduced-motion preferences: keep the tactile click, skip the travelling animation.
+      if (reducedMotion) return;
       pulsesRef.current.push({
         startedAt: performance.now(),
-        duration: reducedMotion ? 420 : 1450,
+        duration: 1380,
         strength,
       });
-      if (pulsesRef.current.length > 7) pulsesRef.current.shift();
+      if (pulsesRef.current.length > 3) pulsesRef.current.shift();
+      requestDraw();
     };
 
     const playButtonThud = () => {
@@ -100,7 +239,8 @@ export function VocalChordBackdrop() {
       try {
         const AudioContextConstructor =
           window.AudioContext ||
-          (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          (window as typeof window & { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
         if (!AudioContextConstructor) return;
 
         if (!audioContextRef.current || audioContextRef.current.state === "closed") {
@@ -108,10 +248,12 @@ export function VocalChordBackdrop() {
         }
 
         const audioContext = audioContextRef.current;
-        if (audioContext.state === "suspended") void audioContext.resume().catch(() => {});
+        if (audioContext.state === "suspended") {
+          void audioContext.resume().catch(() => {});
+        }
         createThud(audioContext);
       } catch {
-        // Audio feedback is an enhancement; it must never block the button action.
+        // Audio feedback is an enhancement; it must never block a button action.
       }
     };
 
@@ -133,129 +275,30 @@ export function VocalChordBackdrop() {
       const active = (event as VoiceStateEvent).detail?.active ?? false;
       const wasActive = voiceActiveRef.current;
       voiceActiveRef.current = active;
-      if (active && !wasActive) addPulse(0.9);
+      if (active && !wasActive) {
+        if (reducedMotion) requestDraw();
+        else addPulse(0.9);
+      } else {
+        requestDraw();
+      }
     };
 
     const handleMotionPreference = (event: MediaQueryListEvent) => {
       reducedMotion = event.matches;
+      requestDraw();
     };
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        window.cancelAnimationFrame(animationFrame);
+        if (animationFrame) window.cancelAnimationFrame(animationFrame);
         animationFrame = 0;
-      } else if (!animationFrame) {
-        previousFrame = 0;
-        animationFrame = window.requestAnimationFrame(draw);
+      } else {
+        lastFrameTime = 0;
+        requestDraw();
       }
-    };
-
-    const draw = (timestamp: number) => {
-      if (document.hidden) {
-        animationFrame = 0;
-        return;
-      }
-
-      // Keep the effect light on high-refresh displays without making it feel choppy.
-      const frameInterval = reducedMotion ? 100 : 28;
-      if (timestamp - previousFrame < frameInterval) {
-        animationFrame = window.requestAnimationFrame(draw);
-        return;
-      }
-      previousFrame = timestamp;
-
-      context.clearRect(0, 0, width, height);
-      const now = timestamp;
-      pulsesRef.current = pulsesRef.current.filter(
-        (pulse) => now - pulse.startedAt < pulse.duration,
-      );
-
-      const gradient = context.createLinearGradient(0, 0, width, 0);
-      gradient.addColorStop(0, "#60a5fa");
-      gradient.addColorStop(0.34, "#818cf8");
-      gradient.addColorStop(0.68, "#c084fc");
-      gradient.addColorStop(1, "#e879f9");
-
-      const centerY = height * 0.56;
-      const gap = width / barCount;
-      const lineWidth = Math.min(2.8, Math.max(1.35, gap * 0.27));
-      const voiceActive = voiceActiveRef.current;
-      const ambientPhase = now * 0.001;
-
-      // A soft horizontal shadow gives the moving bars depth without obscuring content.
-      if (voiceActive || pulsesRef.current.length > 0) {
-        const glow = context.createLinearGradient(0, centerY - 150, 0, centerY + 150);
-        glow.addColorStop(0, "rgba(129, 140, 248, 0)");
-        glow.addColorStop(0.5, voiceActive ? "rgba(139, 92, 246, 0.075)" : "rgba(139, 92, 246, 0.045)");
-        glow.addColorStop(1, "rgba(192, 132, 252, 0)");
-        context.fillStyle = glow;
-        context.fillRect(0, centerY - 150, width, 300);
-      }
-
-      context.save();
-      context.globalCompositeOperation = "screen";
-      context.lineCap = "round";
-      context.lineWidth = lineWidth;
-      context.strokeStyle = gradient;
-
-      for (let i = 0; i < barCount; i++) {
-        const x = (i + 0.5) * gap;
-        const normalizedX = x / Math.max(1, width);
-        const phase = ambientPhase * 2.1 + i * 0.47;
-        const idle = 2.2 + (Math.sin(i * 0.18 + ambientPhase * 0.5) + 1) * 1.25;
-        let pulseEnergy = 0;
-
-        for (const pulse of pulsesRef.current) {
-          const progress = Math.min(1, (now - pulse.startedAt) / pulse.duration);
-          const front = -0.13 + progress * 1.28;
-          const distance = normalizedX - front;
-          const spread = reducedMotion ? 0.035 : 0.075;
-          const packet = Math.exp(-(distance * distance) / (2 * spread * spread));
-          const trailingRipple =
-            distance < 0
-              ? Math.exp(distance * 4.4) * 0.16 * Math.sin(phase * 1.8 + progress * 10)
-              : 0;
-          pulseEnergy = Math.max(pulseEnergy, packet * pulse.strength + trailingRipple * pulse.strength);
-        }
-
-        const voiceMotion = voiceActive
-          ? reducedMotion
-            ? 8
-            : 22 + 34 * Math.abs(Math.sin(phase * 1.7)) + 24 * Math.abs(Math.sin(phase * 0.63 + i * 0.12))
-          : 0;
-        const pulseMotion = pulseEnergy * (18 + 104 * Math.abs(Math.sin(phase * 1.35)));
-        const heightValue = Math.min(height * 0.22, idle + voiceMotion + pulseMotion);
-        const opacity = Math.min(
-          0.44,
-          0.025 + (voiceActive ? 0.13 + (heightValue / 180) * 0.14 : 0) + pulseEnergy * 0.32,
-        );
-        const centerWobble = Math.sin(phase * 0.38) * (voiceActive ? 5 : 1.5);
-
-        context.globalAlpha = opacity;
-        context.shadowColor = "rgba(167, 139, 250, 0.75)";
-        context.shadowBlur = voiceActive || pulseEnergy > 0.08 ? 12 : 3;
-        context.beginPath();
-        context.moveTo(x, centerY + centerWobble - heightValue / 2);
-        context.lineTo(x, centerY + centerWobble + heightValue / 2);
-        context.stroke();
-      }
-      context.restore();
-
-      // Fine monochrome grain keeps the dark field tactile rather than flat.
-      if (grainPattern) {
-        context.save();
-        context.globalAlpha = 0.055;
-        context.globalCompositeOperation = "soft-light";
-        context.fillStyle = grainPattern;
-        context.fillRect(0, 0, width, height);
-        context.restore();
-      }
-
-      animationFrame = window.requestAnimationFrame(draw);
     };
 
     resize();
-    animationFrame = window.requestAnimationFrame(draw);
     window.addEventListener("resize", resize, { passive: true });
     document.addEventListener("click", handleDocumentClick, true);
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -265,7 +308,8 @@ export function VocalChordBackdrop() {
     motionQuery.addEventListener?.("change", handleMotionPreference);
 
     return () => {
-      window.cancelAnimationFrame(animationFrame);
+      disposed = true;
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
       window.removeEventListener("resize", resize);
       document.removeEventListener("click", handleDocumentClick, true);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -277,14 +321,33 @@ export function VocalChordBackdrop() {
     };
   }, []);
 
+  const grainImage =
+    "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.34'/%3E%3C/svg%3E\")";
+
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_14%_18%,rgba(59,130,246,0.11),transparent_38%),radial-gradient(ellipse_at_82%_30%,rgba(139,92,246,0.13),transparent_42%),radial-gradient(ellipse_at_55%_100%,rgba(88,28,135,0.09),transparent_45%)]" />
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full opacity-90" />
-      <div className="absolute inset-0 bg-gradient-to-b from-[#090910]/10 via-transparent to-[#08080e]/35" />
+      <div className="absolute inset-0 bg-[#080810]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_16%_18%,rgba(65,105,230,0.16),transparent_43%),radial-gradient(ellipse_at_82%_32%,rgba(139,92,246,0.18),transparent_48%),radial-gradient(ellipse_at_52%_100%,rgba(112,54,170,0.12),transparent_48%)]" />
+      <div
+        ref={auraRef}
+        className="absolute left-[-18%] top-1/2 h-[min(58vh,520px)] min-h-[320px] w-[136%] -translate-y-1/2 rounded-[50%] bg-[radial-gradient(ellipse_at_center,rgba(130,105,255,0.25)_0%,rgba(81,107,220,0.11)_38%,rgba(208,125,241,0.07)_58%,transparent_76%)] opacity-0 blur-[72px] transition-opacity duration-500"
+      />
+      <canvas
+        ref={glowCanvasRef}
+        className="absolute left-0 top-1/2 w-full -translate-y-1/2 opacity-70 blur-[17px]"
+      />
+      <canvas
+        ref={coreCanvasRef}
+        className="absolute left-0 top-1/2 w-full -translate-y-1/2 opacity-85 blur-[1px]"
+      />
+      <div
+        className="absolute inset-0 opacity-[0.045] mix-blend-soft-light"
+        style={{ backgroundImage: grainImage, backgroundSize: "180px 180px" }}
+      />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(5,5,12,0.46)_100%)]" />
     </div>
   );
 }
