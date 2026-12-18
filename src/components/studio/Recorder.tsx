@@ -267,7 +267,7 @@ export function Recorder({
 
           <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
             <span>Duration: {quality.durationSeconds.toFixed(1)} s</span>
-            <span>Estimated speech: {quality.estimatedSpeechSeconds.toFixed(1)} s</span>
+            <span>Active audio: {quality.estimatedSpeechSeconds.toFixed(1)} s</span>
             <span>Peak: {quality.peakDbfs.toFixed(1)} dBFS</span>
             <span>Clipped: {quality.clippedPercent.toFixed(2)}%</span>
           </div>
