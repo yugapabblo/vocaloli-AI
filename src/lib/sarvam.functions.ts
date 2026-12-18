@@ -113,9 +113,11 @@ async function fetchVoiceDetails(voiceId: string) {
 
   return {
     reference_text: stringValue(details["reference_text"]),
+    // Prefer the speaker's original uploaded recording for the A/B review.
+    // Fall back to the processed reference asset if the raw recording is unavailable.
     reference_audio_url:
-      stringValue(details["reference_audio_url"]) ??
-      stringValue(details["recorded_audio_url"]),
+      stringValue(details["recorded_audio_url"]) ??
+      stringValue(details["reference_audio_url"]),
     sample_duration_seconds:
       typeof details["sample_duration_seconds"] === "number"
         ? details["sample_duration_seconds"]
