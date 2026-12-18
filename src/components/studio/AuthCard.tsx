@@ -22,7 +22,7 @@ export function AuthCard() {
 
     try {
       if (isSignUp) {
-        const { error: signUpError } = await supabase.auth.signUp({
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
@@ -30,7 +30,12 @@ export function AuthCard() {
           },
         });
         if (signUpError) throw signUpError;
-        setMessage("Account created thango! You are now signed in.");
+
+        setMessage(
+          signUpData.session
+            ? "Your account is ready. You are signed in."
+            : "Your account has been created. Check your email for the confirmation link, then log in.",
+        );
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -49,7 +54,7 @@ export function AuthCard() {
     <div className="mx-auto max-w-md rounded-2xl border border-border bg-card/70 p-6 backdrop-blur-sm sm:p-8">
       <div className="mb-6 text-center">
         <h3 className="font-display text-2xl font-bold">
-          {isSignUp ? "Create your account" : "Welcome back chello"}
+          {isSignUp ? "Create your account" : "Welcome back"}
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
           {isSignUp
@@ -107,7 +112,7 @@ export function AuthCard() {
       </form>
 
       <div className="mt-6 text-center text-sm text-muted-foreground">
-        {isSignUp ? "Already have an account?" : "New to vocal oli AI?"}{" "}
+        {isSignUp ? "Already have an account?" : "New to Vocal Oli?"}{" "}
         <button
           type="button"
           onClick={() => {
