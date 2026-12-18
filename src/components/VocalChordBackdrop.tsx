@@ -13,24 +13,94 @@ function createThud(context: AudioContext, startAt: number, intensity = 1) {
   const oscillator = context.createOscillator();
   const bodyGain = context.createGain();
   const lowPass = context.createBiquadFilter();
+  const textureOscillator = context.createOscillator();
+  const textureGain = context.createGain();
+  const textureFilter = context.createBiquadFilter();
 
+  // A slower, rounded low-frequency body avoids the sharp click of a fast transient.
   oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(108, now);
-  oscillator.frequency.exponentialRampToValueAtTime(39, now + 0.17);
+  oscillator.frequency.setValueAtTime(96, now);
+  oscillator.frequency.exponentialRampToValueAtTime(48, now + 0.29);
 
   lowPass.type = "lowpass";
-  lowPass.frequency.setValueAtTime(210, now);
-  lowPass.Q.value = 0.72;
+  lowPass.frequency.setValueAtTime(178, now);
+  lowPass.Q.value = 0.58;
 
+  // A quiet upper body adds the soft wooden depth of a physical thump without a click.
+  textureOscillator.type = "sine";
+  textureOscillator.frequency.setValueAtTime(142, now);
+  textureOscillator.frequency.exponentialRampToValueAtTime(88, now + 0.18);
+  textureFilter.type = "lowpass";
+  textureFilter.frequency.setValueAtTime(230, now);
+  textureFilter.Q.value = 0.5;
+
+  // The combined layers stay rounded, moderately present, and free of a sharp attack.
   bodyGain.gain.setValueAtTime(0.0001, now);
-  bodyGain.gain.exponentialRampToValueAtTime(0.27 * intensity, now + 0.009);
-  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.29);
+  bodyGain.gain.exponentialRampToValueAtTime(0.22 * intensity, now + 0.024);
+  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.43);
+  textureGain.gain.setValueAtTime(0.0001, now);
+  textureGain.gain.exponentialRampToValueAtTime(0.045 * intensity, now + 0.018);
+  textureGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.20);
 
   oscillator.connect(lowPass);
   lowPass.connect(bodyGain);
   bodyGain.connect(context.destination);
+  textureOscillator.connect(textureFilter);
+  textureFilter.connect(textureGain);
+  textureGain.connect(context.destination);
+
   oscillator.start(now);
-  oscillator.stop(now + 0.30);
+  oscillator.stop(now + 0.44);
+  textureOscillator.start(now);
+  textureOscillator.stop(now + 0.21);
+}
+
+const VOICE_PREVIEW_SELECTOR = [
+  "[data-no-click-thud]",
+  "[data-voice-preview]",
+  "[data-voice-demo]",
+  "[data-voice-review]",
+  "[data-audio-preview]",
+  '[data-testid*="voice-preview" i]',
+  '[data-testid*="voice-demo" i]',
+  '[data-testid*="voice-review" i]',
+  '[class*="voice-preview" i]',
+  '[class*="voice-demo" i]',
+  '[class*="voice-review" i]',
+  '[class*="voice-sample" i]',
+  '[class*="voice-card" i]',
+].join(", ");
+
+function isVoicePreviewControl(control: HTMLElement) {
+  // Explicit opt-out markers and recognisable voice-preview card wrappers.
+  if (control.closest(VOICE_PREVIEW_SELECTOR) || control.closest("audio, video")) return true;
+
+  const describesVoicePreview = (value: string) =>
+    /\b(?:voice|clone|cloned|generated\s+voice)\b/i.test(value) &&
+    /\b(?:play|playback|listen|preview|review|demo|sample)\b/i.test(value);
+
+  const controlDescription = [
+    control.getAttribute("aria-label"),
+    control.getAttribute("title"),
+    control.getAttribute("data-testid"),
+    control.getAttribute("data-action"),
+    control.innerText,
+  ].filter(Boolean).join(" ");
+
+  if (describesVoicePreview(controlDescription)) return true;
+
+  // Check only nearby, reasonably-sized containers so a page-wide "Voice" heading
+  // does not accidentally silence every button in the Studio.
+  let ancestor = control.parentElement;
+  for (let depth = 0; ancestor && depth < 4; depth += 1) {
+    if (ancestor.matches("main, body, html")) break;
+    if (ancestor.querySelector("audio, video, [data-audio-player]")) return true;
+    const containerText = (ancestor.innerText || ancestor.textContent || "").trim();
+    if (containerText.length <= 900 && describesVoicePreview(containerText)) return true;
+    ancestor = ancestor.parentElement;
+  }
+
+  return false;
 }
 
 const clamp = (value: number, min: number, max: number) =>
@@ -267,7 +337,7 @@ export function VocalChordBackdrop() {
         }
         const hitTime = audioContext.currentTime + 0.012;
         createThud(audioContext, hitTime, 1);
-        createThud(audioContext, hitTime + 0.092, 0.92);
+        createThud(audioContext, hitTime + 0.145, 0.72);
       } catch {
         // Audio feedback must never block the actual button action.
       }
@@ -283,8 +353,9 @@ export function VocalChordBackdrop() {
       if (!control || control.getAttribute("aria-disabled") === "true") return;
       if ("disabled" in control && Boolean((control as HTMLButtonElement).disabled)) return;
 
+      // Keep the visual pulse for every interaction, but keep voice auditions silent.
       addPulse(1.18);
-      playButtonThud();
+      if (!isVoicePreviewControl(control)) playButtonThud();
     };
 
     const handleVoiceState = (event: Event) => {
