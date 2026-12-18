@@ -14,7 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      cloned_voices: {
+        Row: {
+          id: string
+          user_id: string
+          voice_id: string
+          name: string
+          language: "en" | "ta"
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          voice_id: string
+          name: string
+          language: "en" | "ta"
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          voice_id?: string
+          name?: string
+          language?: "en" | "ta"
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
