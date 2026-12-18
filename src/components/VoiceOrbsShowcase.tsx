@@ -71,6 +71,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const [activeIndex, setActiveIndex] = useState(1);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState("");
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -106,6 +107,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
 
     stopPlayback();
     setLoadingId(voice.id);
+    setDemoError("");
 
     try {
       let url = blobCacheRef.current[voice.id];
@@ -154,6 +156,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       await audio.play();
     } catch (err) {
       console.error("Sarvam demo voice failed:", err);
+      setDemoError(err instanceof Error ? err.message : "Could not play voice preview.");
       setLoadingId(null);
       setPlayingId(null);
     }
@@ -161,11 +164,13 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
 
   const prevOrb = () => {
     stopPlayback();
+    setDemoError("");
     setActiveIndex((prev) => (prev - 1 + DEMO_VOICES.length) % DEMO_VOICES.length);
   };
 
   const nextOrb = () => {
     stopPlayback();
+    setDemoError("");
     setActiveIndex((prev) => (prev + 1) % DEMO_VOICES.length);
   };
 
@@ -263,6 +268,10 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                 <p className="mt-4 max-w-md rounded-xl border border-border/60 bg-background/50 px-4 py-2.5 text-center font-tamil text-xs text-muted-foreground">
                   “{activeVoice.sampleText}”
                 </p>
+
+                {demoError && (
+                  <p className="mt-2 text-center text-xs text-destructive">{demoError}</p>
+                )}
               </div>
 
               <button
@@ -280,7 +289,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                 <button
                   key={v.id}
                   type="button"
-                  onClick={() => { stopPlayback(); setActiveIndex(i); }}
+                  onClick={() => { stopPlayback(); setDemoError(""); setActiveIndex(i); }}
                   className={"rounded-full px-3.5 py-1.5 text-xs font-medium transition " + (i === activeIndex ? "bg-primary text-primary-foreground" : "bg-muted/70 text-muted-foreground hover:text-foreground")}
                 >
                   {v.title}
