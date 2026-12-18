@@ -681,19 +681,23 @@ export function Studio() {
         {/* Left Sidebar: Luxury Voice Vault */}
         <aside className="lg:sticky lg:top-24">
           <div className={luxuryCard}>
-            <div className="mb-5">
-              <StepHeader
-                n={5}
-                title="Voice Vault"
-                subtitle="Manage your saved voice identities"
-                done={savedVoices.length > 0}
-                active={!!user}
-              />
-              <div className="flex justify-end">
-                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-foreground">
-                  {savedVoices.length} saved
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                  <AudioWaveform className="size-4" />
                 </span>
+                <div>
+                  <h3 className="font-display text-base font-bold text-foreground">
+                    Manage voices
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Your private voice collection
+                  </p>
+                </div>
               </div>
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                {savedVoices.length}
+              </span>
             </div>
 
             {vaultLoading ? (
