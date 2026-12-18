@@ -141,13 +141,12 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
         "api-subscription-key": apiKey(),
       },
       body: JSON.stringify({
-        inputs: [data.text],
+        text: data.text,
         target_language_code: data.language_code,
         speaker: data.speaker,
         model: "bulbul:v2",
         pace: 0.98,
         enable_preprocessing: true,
-        audio_format: "mp3",
       }),
     });
 
