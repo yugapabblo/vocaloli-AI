@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Pause, Play, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getPeaks } from "@/lib/audio";
+import { setVoicePlayback } from "@/lib/vocal-effects";
 
 export function WavePlayer({ blob, filename, showDownload = true }: { blob: Blob; filename: string; showDownload?: boolean }) {
   const [url, setUrl] = useState("");
@@ -9,6 +10,11 @@ export function WavePlayer({ blob, filename, showDownload = true }: { blob: Blob
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const playbackSourceId = useId();
+
+  useEffect(() => {
+    return () => setVoicePlayback(playbackSourceId, false);
+  }, [playbackSourceId]);
 
   useEffect(() => {
     const u = URL.createObjectURL(blob);
@@ -30,9 +36,19 @@ export function WavePlayer({ blob, filename, showDownload = true }: { blob: Blob
       <audio
         ref={audioRef}
         src={url || undefined}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => { setPlaying(false); setProgress(0); }}
+        onPlay={() => {
+          setPlaying(true);
+          setVoicePlayback(playbackSourceId, true);
+        }}
+        onPause={() => {
+          setPlaying(false);
+          setVoicePlayback(playbackSourceId, false);
+        }}
+        onEnded={() => {
+          setPlaying(false);
+          setProgress(0);
+          setVoicePlayback(playbackSourceId, false);
+        }}
         onTimeUpdate={(e) => {
           const a = e.currentTarget;
           if (a.duration && isFinite(a.duration)) setProgress(a.currentTime / a.duration);
