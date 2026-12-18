@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { previewDemoVoice } from "@/lib/sarvam.functions";
+import { setVoicePlayback } from "@/lib/vocal-effects";
 import { InkCymaticOrb } from "./InkCymaticOrb";
 
 interface DemoVoice {
@@ -80,6 +81,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const runPreviewDemo = useServerFn(previewDemoVoice);
 
   const stopPlayback = () => {
+    setVoicePlayback("voice-showcase", false);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -148,8 +150,16 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       node.connect(audioCtxRef.current.destination);
       setAnalyser(node);
 
-      audio.onended = () => setPlayingId(null);
-      audio.onerror = () => setPlayingId(null);
+      audio.onplay = () => setVoicePlayback("voice-showcase", true);
+      audio.onpause = () => setVoicePlayback("voice-showcase", false);
+      audio.onended = () => {
+        setPlayingId(null);
+        setVoicePlayback("voice-showcase", false);
+      };
+      audio.onerror = () => {
+        setPlayingId(null);
+        setVoicePlayback("voice-showcase", false);
+      };
 
       setLoadingId(null);
       setPlayingId(voice.id);
@@ -159,6 +169,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       setDemoError(err instanceof Error ? err.message : "Could not play voice preview.");
       setLoadingId(null);
       setPlayingId(null);
+      setVoicePlayback("voice-showcase", false);
     }
   };
 
