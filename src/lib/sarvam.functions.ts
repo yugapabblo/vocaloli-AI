@@ -116,7 +116,7 @@ export const generateSpeech = createServerFn({ method: "POST" })
     if (typeof audio !== "string" || !audio) throw new Error("No audio was returned.");
     return { audio };
   });
-const DEMO_TTS_URL = "https://sarvam.ai";
+const DEMO_TTS_URL = CREATE_VOICE_URL.replace("/voices/create", "/text-to-speech");
 const demoCache = new Map<string, string>();
 
 export const previewDemoVoice = createServerFn({ method: "POST" })
