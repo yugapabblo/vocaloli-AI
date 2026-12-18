@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownRight, AudioLines, Mic, Sparkles } from "lucide-react";
+import { ArrowDownRight, Mic, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Studio } from "@/components/studio/Studio";
 import { ShareAppButton } from "@/components/ShareAppModal";
 import { VoiceOrbsShowcase } from "@/components/VoiceOrbsShowcase";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -69,9 +70,7 @@ function Index() {
             href="#"
             className="flex min-w-0 items-center gap-2.5 font-display text-lg font-bold tracking-tight"
           >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-brand shadow-glow">
-              <AudioLines className="size-4 text-primary-foreground" />
-            </span>
+            <BrandLogo className="size-10 shrink-0 transition-transform duration-300 hover:scale-105" />
             <span>
               vocal oli <span className="text-gradient">AI</span>
             </span>
