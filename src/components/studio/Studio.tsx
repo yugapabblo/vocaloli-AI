@@ -335,6 +335,37 @@ export function Studio() {
     }, 50);
   };
 
+  const refreshSelectedReference = async () => {
+    const selectedVoice = savedVoices.find((voice) => voice.voice_id === voiceId);
+    if (!selectedVoice || referenceLoading) return;
+
+    const requestId = ++voiceDetailsRequestRef.current;
+    setReferenceLoading(true);
+    setReferenceError("");
+    setReferenceText("");
+    setReferenceAudioUrl("");
+    setIdentityTestAudio(null);
+    setIdentityTestError("");
+    setIdentityReviewed(false);
+
+    try {
+      const details = await runGetVoiceDetails({ data: { id: selectedVoice.id } });
+      if (voiceDetailsRequestRef.current !== requestId) return;
+      setReferenceText(details.reference_text ?? "");
+      setReferenceAudioUrl(details.reference_audio_url ?? "");
+      if (!details.reference_audio_url) {
+        setReferenceError("The voice provider did not return a reference-audio link. Try again shortly.");
+      }
+      if (details.reference_text) setText(details.reference_text);
+    } catch (detailsError) {
+      if (voiceDetailsRequestRef.current === requestId) {
+        setReferenceError(messageFrom(detailsError, "Could not refresh the original voice reference."));
+      }
+    } finally {
+      if (voiceDetailsRequestRef.current === requestId) setReferenceLoading(false);
+    }
+  };
+
   const deleteSavedVoice = async (id: string) => {
     if (!user || deletingVoiceId) return;
     const voiceToDelete = savedVoices.find((voice) => voice.id === id);
@@ -818,7 +849,7 @@ export function Studio() {
               n={2}
               title="Voice Capture & Creation"
               subtitle="Record a clean 10–15 second reference or upload your own recording"
-              done={cloned || (!!sample && consent)}
+              done={cloned || (!!sample && qualityReport?.canClone === true && consent)}
               active={step1Done}
             />
 
@@ -862,20 +893,29 @@ export function Studio() {
               audio={sample}
               onQualityChange={setQualityReport}
               onAudio={(nextSample) => {
+                // Starting a replacement recording or uploading a new file invalidates
+                // any clone and identity review based on the previous reference.
+                cloneRequestRef.current += 1;
+                generateRequestRef.current += 1;
+                voiceDetailsRequestRef.current += 1;
+                identityTestRequestRef.current += 1;
                 setSample(nextSample);
                 setQualityReport(null);
-                if (nextSample) {
-                  // A newly recorded sample starts a new clone workflow.
-                  cloneRequestRef.current += 1;
-                  generateRequestRef.current += 1;
-                  setCloning(false);
-                  setCloned(false);
-                  setVoiceId("");
-                  setGenerating(false);
-                  setOutput(null);
-                  setGenerateError("");
-                  setCloneError("");
-                }
+                setCloning(false);
+                setCloned(false);
+                setVoiceId("");
+                setGenerating(false);
+                setOutput(null);
+                setReferenceText("");
+                setReferenceAudioUrl("");
+                setReferenceLoading(false);
+                setReferenceError("");
+                setIdentityTestAudio(null);
+                setIdentityTestBusy(false);
+                setIdentityTestError("");
+                setIdentityReviewed(false);
+                setGenerateError("");
+                setCloneError("");
               }}
             />
 
@@ -1040,7 +1080,20 @@ export function Studio() {
                     </p>
 
                     {referenceError && (
-                      <p className="text-xs text-amber-300" role="status">{referenceError}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+                        <p className="min-w-0 flex-1 text-xs text-amber-200" role="status">{referenceError}</p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="rounded-lg"
+                          onClick={() => void refreshSelectedReference()}
+                          disabled={referenceLoading}
+                        >
+                          {referenceLoading ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : null}
+                          Refresh reference
+                        </Button>
+                      </div>
                     )}
                     {identityTestError && (
                       <p className="text-sm text-destructive" role="alert">{identityTestError}</p>
@@ -1090,7 +1143,7 @@ export function Studio() {
               active={cloned && identityReviewed}
             />
 
-            {cloned ? (
+            {cloned && identityReviewed ? (
               <div className="space-y-6">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -1167,7 +1220,9 @@ export function Studio() {
             ) : (
               <div className="rounded-2xl border border-dashed border-white/10 bg-black/20 p-6 text-center">
                 <p className="text-sm text-muted-foreground">
-                  Create a voice, complete its original-versus-clone identity review, then generate new speech here.
+                  {cloned
+                    ? "Complete the original-versus-clone identity review above to unlock speech generation."
+                    : "Create a voice and complete its identity review before generating new speech."}
                 </p>
               </div>
             )}
