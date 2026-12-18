@@ -690,6 +690,9 @@ export function Studio() {
                   <h3 className="font-display text-base font-bold text-foreground">
                     Manage voices
                   </h3>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-primary">
+                    Stage 05 · Manage
+                  </p>
                   <p className="text-[11px] text-muted-foreground">
                     Your private voice collection
                   </p>
@@ -786,16 +789,16 @@ export function Studio() {
           </div>
         </aside>
 
-        {/* Right Column: 3-Step Precision Studio */}
+        {/* Right Column: Five-stage Voice Identity Studio */}
         <div className="space-y-6">
           {/* Step 1: Voice profile */}
           <section className={luxuryCard}>
             <StepHeader
               n={1}
-              title="Voice Profile"
-              subtitle="Name your voice and choose the language of its reference recording"
-              done={step1Done}
-              active={true}
+              title="Capture Your Voice"
+              subtitle="Set up the voice profile, then record a clean reference sample"
+              done={cloned || (!!sample && qualityReport?.canClone === true)}
+              active={step1Done}
             />
             <div className="grid gap-5 sm:grid-cols-[1fr_auto] sm:items-end">
               <div className="space-y-2">
@@ -853,15 +856,21 @@ export function Studio() {
             </div>
           </section>
 
-          {/* Step 2 */}
+          {/* Step 1 continues: reference recording */}
           <section className={luxuryCard}>
-            <StepHeader
-              n={2}
-              title="Voice Capture & Creation"
-              subtitle="Record a clean 10–15 second reference or upload your own recording"
-              done={cloned || (!!sample && qualityReport?.canClone === true && consent)}
-              active={step1Done}
-            />
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+                  Reference recording
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Read the passage naturally, or upload a clean recording of the same speaker.
+                </p>
+              </div>
+              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-muted-foreground">
+                10–15 seconds recommended
+              </span>
+            </div>
 
             {/* Illuminated Teleprompter Box */}
             <div className="relative mb-6 overflow-hidden rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/15 via-black/50 to-purple-950/30 p-6 shadow-glow">
@@ -929,7 +938,34 @@ export function Studio() {
               }}
             />
 
-            <div className="mt-6 flex items-start gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3.5 text-sm">
+
+          </section>
+
+          {/* Step 2: Create and save the voice identity */}
+          <section className={luxuryCard}>
+            <StepHeader
+              n={2}
+              title="Create Voice Identity"
+              subtitle="Turn the reference recording into a reusable, securely saved voice"
+              done={cloned}
+              active={step1Done && !!sample && qualityReport?.canClone === true}
+            />
+
+            {cloned ? (
+              <div className="flex items-start gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+                <Check className="mt-0.5 size-5 shrink-0 text-emerald-400" />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    Voice identity created and saved
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {name} is now available in your Voice Vault. Continue to the identity review before generating new speech.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="mt-6 flex items-start gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3.5 text-sm">
               <Checkbox
                 id="voice-consent"
                 checked={consent}
@@ -1000,7 +1036,10 @@ export function Studio() {
                 {cloneError}
               </p>
             )}
+              </div>
+            )}
           </section>
+
 
           {/* Step 3: Voice identity review */}
           <section id="identity-review" className={luxuryCard + (cloned ? "" : " pointer-events-none opacity-45")}>
