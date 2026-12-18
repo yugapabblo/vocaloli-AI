@@ -141,11 +141,14 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
         "api-subscription-key": apiKey(),
       },
       body: JSON.stringify({
-        text: data.text,
+        inputs: [data.text],
         target_language_code: data.language_code,
         speaker: data.speaker,
         model: "bulbul:v2",
-        pace: 0.98,
+        pace: 0.96,
+        pitch: 0,
+        loudness: 1.2,
+        speech_sample_rate: 22050,
         enable_preprocessing: true,
       }),
     });
@@ -167,3 +170,4 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
     demoCache.set(data.id, audio);
     return { audio };
   });
+
