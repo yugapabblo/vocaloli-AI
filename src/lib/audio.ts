@@ -109,8 +109,9 @@ export async function inspectVoiceSample(blob: Blob): Promise<VoiceSampleReport>
       (_, channel) => audio.getChannelData(channel),
     );
 
-    for (let frameStart = 0; frameStart < audio.length; frameStart += frameSize) {
-      const frameEnd = Math.min(audio.length, frameStart + frameSize);
+    const analysisLength = Math.min(audio.length, Math.floor(audio.sampleRate * 60));
+    for (let frameStart = 0; frameStart < analysisLength; frameStart += frameSize) {
+      const frameEnd = Math.min(analysisLength, frameStart + frameSize);
       let frameSquares = 0;
       let frameCount = 0;
 
@@ -131,7 +132,9 @@ export async function inspectVoiceSample(blob: Blob): Promise<VoiceSampleReport>
       if (frameRms >= 0.006) activeFrames++;
     }
 
-    const durationSeconds = audio.duration;
+    // Sarvam accepts longer clips but only uses the first 60 seconds.
+    const originalDurationSeconds = audio.duration;
+    const durationSeconds = Math.min(originalDurationSeconds, 60);
     const frameDuration = frameSize / audio.sampleRate;
     const estimatedSpeechSeconds = Math.min(
       durationSeconds,
@@ -156,8 +159,8 @@ export async function inspectVoiceSample(blob: Blob): Promise<VoiceSampleReport>
     if (rmsDbfs <= -55) {
       warnings.push("The recording is almost silent. Check microphone input and record again.");
     }
-    if (durationSeconds > 60) {
-      warnings.push("Only the first 60 seconds can be used. Consider trimming the recording.");
+    if (originalDurationSeconds > 60) {
+      warnings.push("Only the first 60 seconds will be used for voice creation.");
     }
 
     const canClone =
@@ -189,7 +192,9 @@ export async function toWav(blob: Blob): Promise<Blob> {
   try {
     const sourceBuffer = await decodeContext.decodeAudioData(await blob.arrayBuffer());
     const targetSampleRate = 24000;
-    const frameCount = Math.max(1, Math.ceil(sourceBuffer.duration * targetSampleRate));
+    // Keep the upload small and match Sarvam's 60-second processing window.
+    const usableDuration = Math.min(sourceBuffer.duration, 60);
+    const frameCount = Math.max(1, Math.ceil(usableDuration * targetSampleRate));
     const offlineContext = new OfflineAudioContext(1, frameCount, targetSampleRate);
     const source = offlineContext.createBufferSource();
 
