@@ -86,7 +86,39 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioGraphRef = useRef<PlaybackGraph | null>(null);
   const blobCacheRef = useRef<Record<string, string>>({});
+  const previewPromisesRef = useRef<Record<string, Promise<string>>>({});
   const runPreviewDemo = useServerFn(previewDemoVoice);
+
+  // Fetch previews ahead of interaction so changing bubbles starts local audio,
+  // rather than waiting for a fresh synthesis request after every click.
+  const getPreviewUrl = (voice: DemoVoice): Promise<string> => {
+    const cachedUrl = blobCacheRef.current[voice.id];
+    if (cachedUrl) return Promise.resolve(cachedUrl);
+
+    const pending = previewPromisesRef.current[voice.id];
+    if (pending) return pending;
+
+    const request = runPreviewDemo({
+      data: {
+        id: voice.id,
+        text: voice.sampleText,
+        language_code: voice.langCode,
+        speaker: voice.speaker,
+      },
+    }).then((res) => {
+      const bin = atob(res.audio);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+      blobCacheRef.current[voice.id] = url;
+      return url;
+    }).finally(() => {
+      delete previewPromisesRef.current[voice.id];
+    });
+
+    previewPromisesRef.current[voice.id] = request;
+    return request;
+  };
 
   const disconnectAudioGraph = () => {
     const graph = audioGraphRef.current;
@@ -118,10 +150,15 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   };
 
   useEffect(() => {
+    // Warm all four short showcase clips in parallel while the page is idle.
+    // The initial centred orb still waits for the user's first Play click.
+    void Promise.allSettled(DEMO_VOICES.map((voice) => getPreviewUrl(voice)));
+
     return () => {
       stopPlayback();
       Object.values(blobCacheRef.current).forEach((url) => URL.revokeObjectURL(url));
       blobCacheRef.current = {};
+      previewPromisesRef.current = {};
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
       }
@@ -139,23 +176,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
     setDemoError("");
 
     try {
-      let url = blobCacheRef.current[voice.id];
-      if (!url) {
-        const res = await runPreviewDemo({
-          data: {
-            id: voice.id,
-            text: voice.sampleText,
-            language_code: voice.langCode,
-            speaker: voice.speaker,
-          },
-        });
-        const bin = atob(res.audio);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const wavBlob = new Blob([bytes], { type: "audio/wav" });
-        url = URL.createObjectURL(wavBlob);
-        blobCacheRef.current[voice.id] = url;
-      }
+      const url = await getPreviewUrl(voice);
 
       const audio = new Audio(url);
       audio.preload = "auto";
@@ -171,8 +192,10 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
           audioCtxRef.current = new AudioCtx();
         }
         const context = audioCtxRef.current;
+        // Resume without blocking the audio start; awaiting this can add a
+        // noticeable pause after the preview has already been downloaded.
         if (context.state === "suspended") {
-          await context.resume();
+          void context.resume().catch(() => {});
         }
 
         const source = context.createMediaElementSource(audio);
