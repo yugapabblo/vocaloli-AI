@@ -4,7 +4,15 @@ import { Button } from "@/components/ui/button";
 import { getPeaks } from "@/lib/audio";
 import { setVoicePlayback } from "@/lib/vocal-effects";
 
-export function WavePlayer({ blob, filename, showDownload = true }: { blob: Blob; filename: string; showDownload?: boolean }) {
+export function WavePlayer({
+  blob,
+  filename,
+  showDownload = true,
+}: {
+  blob: Blob | string;
+  filename: string;
+  showDownload?: boolean;
+}) {
   const [url, setUrl] = useState("");
   const [peaks, setPeaks] = useState<number[]>([]);
   const [playing, setPlaying] = useState(false);
@@ -17,18 +25,42 @@ export function WavePlayer({ blob, filename, showDownload = true }: { blob: Blob
   }, [playbackSourceId]);
 
   useEffect(() => {
-    const u = URL.createObjectURL(blob);
-    setUrl(u);
+    let active = true;
+    const objectUrl = typeof blob === "string" ? null : URL.createObjectURL(blob);
+    const sourceUrl = objectUrl ?? blob;
+
+    setUrl(sourceUrl);
     setProgress(0);
-    getPeaks(blob).then(setPeaks).catch(() => setPeaks(Array.from({ length: 80 }, () => 0.3)));
-    return () => URL.revokeObjectURL(u);
+
+    const loadPeaks = async () => {
+      try {
+        const audioBlob =
+          typeof blob === "string"
+            ? await fetch(blob).then((response) => {
+                if (!response.ok) throw new Error("Could not load audio");
+                return response.blob();
+              })
+            : blob;
+        const nextPeaks = await getPeaks(audioBlob);
+        if (active) setPeaks(nextPeaks);
+      } catch {
+        if (active) setPeaks(Array.from({ length: 80 }, () => 0.3));
+      }
+    };
+
+    void loadPeaks();
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [blob]);
 
   const toggle = () => {
-    const a = audioRef.current;
-    if (!a) return;
-    if (a.paused) void a.play();
-    else a.pause();
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) void audio.play();
+    else audio.pause();
   };
 
   return (
@@ -49,26 +81,50 @@ export function WavePlayer({ blob, filename, showDownload = true }: { blob: Blob
           setProgress(0);
           setVoicePlayback(playbackSourceId, false);
         }}
-        onTimeUpdate={(e) => {
-          const a = e.currentTarget;
-          if (a.duration && isFinite(a.duration)) setProgress(a.currentTime / a.duration);
+        onTimeUpdate={(event) => {
+          const audio = event.currentTarget;
+          if (audio.duration && isFinite(audio.duration)) {
+            setProgress(audio.currentTime / audio.duration);
+          }
         }}
       />
-      <Button size="icon" variant="glow" onClick={toggle} aria-label={playing ? "Pause" : "Play Back"} className="shrink-0 rounded-full">
+
+      <Button
+        size="icon"
+        variant="glow"
+        onClick={toggle}
+        aria-label={playing ? "Pause" : "Play Back"}
+        className="shrink-0 rounded-full"
+      >
         {playing ? <Pause /> : <Play />}
       </Button>
+
       <div className="flex h-12 min-w-0 flex-1 items-center gap-[2px]">
-        {peaks.map((p, i) => (
+        {peaks.map((peak, index) => (
           <div
-            key={i}
-            className={`flex-1 rounded-full ${i / peaks.length <= progress ? "bg-primary" : "bg-muted-foreground/40"}`}
-            style={{ height: `${Math.max(8, p * 100)}%` }}
+            key={index}
+            className={
+              "flex-1 rounded-full " +
+              (index / peaks.length <= progress
+                ? "bg-primary"
+                : "bg-muted-foreground/40")
+            }
+            style={{ height: Math.max(8, peak * 100) + "%" }}
           />
         ))}
       </div>
+
       {showDownload && (
-        <Button asChild size="icon" variant="outline" className="shrink-0 rounded-full" aria-label="Download">
-          <a href={url} download={filename}><Download /></a>
+        <Button
+          asChild
+          size="icon"
+          variant="outline"
+          className="shrink-0 rounded-full"
+          aria-label="Download"
+        >
+          <a href={url} download={filename}>
+            <Download />
+          </a>
         </Button>
       )}
     </div>
