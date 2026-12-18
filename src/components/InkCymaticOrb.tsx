@@ -1,355 +1,207 @@
-import { useEffect, useRef, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { previewDemoVoice } from "@/lib/sarvam.functions";
-import { setVoicePlayback } from "@/lib/vocal-effects";
-import { InkCymaticOrb } from "./InkCymaticOrb";
+import { useEffect, useRef } from "react";
 
-interface DemoVoice {
-  id: string;
-  title: string;
-  subtitle: string;
-  langLabel: string;
-  langCode: "ta-IN" | "en-IN";
-  speaker: "priya" | "rohan" | "aditya" | "kavya";
-  sampleText: string;
+interface InkCymaticOrbProps {
   colors: [string, string, string];
-  glow: string;
+  isPlaying: boolean;
+  analyser: AnalyserNode | null;
+  size?: number;
 }
 
-const DEMO_VOICES: DemoVoice[] = [
-  {
-    id: "tamil-story",
-    title: "Tamil Narration",
-    subtitle: "Warm, expressive storytelling in native Tamil",
-    langLabel: "தமிழ்",
-    langCode: "ta-IN",
-    speaker: "priya",
-    sampleText: "வணக்கம்! இது குரல் ஒலி ஏஐ. உங்கள் சொந்த குரலில் எதையும் பேச வைக்கலாம்.",
-    colors: ["#fb923c", "#f43f5e", "#7c2d12"],
-    glow: "rgba(249, 115, 22, 0.45)",
-  },
-  {
-    id: "english-conv",
-    title: "Conversational",
-    subtitle: "Natural Indian English AI agent for creators & podcasts",
-    langLabel: "EN-IN",
-    langCode: "en-IN",
-    speaker: "rohan",
-    sampleText: "Hey there! Clone your voice in just fifteen seconds and bring any script to life.",
-    colors: ["#38bdf8", "#818cf8", "#c084fc"],
-    glow: "rgba(99, 102, 241, 0.45)",
-  },
-  {
-    id: "tamil-podcast",
-    title: "Tamil Podcast",
-    subtitle: "Clear, engaging voice for reels, videos & education",
-    langLabel: "தமிழ்",
-    langCode: "ta-IN",
-    speaker: "aditya",
-    sampleText: "தமிழ் மற்றும் ஆங்கிலத்தில் மிகத் துல்லியமான குரல் பதிவு இப்போது மிக எளிது.",
-    colors: ["#34d399", "#06b6d4", "#3b82f6"],
-    glow: "rgba(16, 185, 129, 0.4)",
-  },
-  {
-    id: "english-dramatic",
-    title: "Characters & Reels",
-    subtitle: "Dynamic vocal depth for dubbing and short-form video",
-    langLabel: "EN-IN",
-    langCode: "en-IN",
-    speaker: "kavya",
-    sampleText: "From dramatic narration to everyday dialogue, every word sounds unmistakably like you.",
-    colors: ["#f472b6", "#a855f7", "#3b82f6"],
-    glow: "rgba(236, 72, 153, 0.45)",
-  },
-];
-
-type TabMode = "voices" | "workflow" | "languages";
-
-export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => void }) {
-  const [tab, setTab] = useState<TabMode>("voices");
-  const [activeIndex, setActiveIndex] = useState(1);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [demoError, setDemoError] = useState("");
-  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
-
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const blobCacheRef = useRef<Record<string, string>>({});
-  const runPreviewDemo = useServerFn(previewDemoVoice);
-
-  const stopPlayback = () => {
-    setVoicePlayback("voice-showcase", false);
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    setPlayingId(null);
-  };
+export function InkCymaticOrb({
+  colors,
+  isPlaying,
+  analyser,
+  size = 220,
+}: InkCymaticOrbProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    return () => {
-      stopPlayback();
-      // Revoke cached preview URLs when the showcase unmounts to avoid retaining audio blobs.
-      Object.values(blobCacheRef.current).forEach((url) => URL.revokeObjectURL(url));
-      blobCacheRef.current = {};
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => {});
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) return;
+
+    // Avoid oversized Retina canvases; this orb is a decorative visual, not a photo.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
+    let animId = 0;
+    let lastFrame = 0;
+    let phase = Math.random() * Math.PI * 2;
+    let smoothEnergy = 0;
+    let disposed = false;
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reducedMotion = motionQuery.matches;
+
+    const renderFrame = () => {
+      phase += 0.018 + smoothEnergy * 0.06;
+
+      let rawEnergy = 0;
+      let bassEnergy = 0;
+      if (isPlaying && analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        let sum = 0;
+        for (let i = 0; i < 48; i++) {
+          sum += freqData[i] || 0;
+        }
+        rawEnergy = sum / (48 * 255);
+
+        let bassSum = 0;
+        for (let i = 0; i < 10; i++) {
+          bassSum += freqData[i] || 0;
+        }
+        bassEnergy = bassSum / (10 * 255);
+      } else if (isPlaying) {
+        rawEnergy = 0.25 + 0.15 * Math.sin(phase * 3);
+        bassEnergy = rawEnergy;
+      }
+
+      smoothEnergy += (rawEnergy - smoothEnergy) * 0.22;
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = size / 2;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Deep dark water base
+      ctx.fillStyle = "#08090d";
+      ctx.fillRect(0, 0, size, size);
+
+      // Swirling ink-in-water plumes
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 6; i++) {
+        const angle = phase * (i % 2 === 0 ? 0.9 : -0.75) + (i * Math.PI) / 3;
+        const drift = radius * (0.24 + 0.14 * Math.sin(phase * 1.3 + i)) + smoothEnergy * 24;
+        const bx = cx + Math.cos(angle) * drift;
+        const by = cy + Math.sin(angle * 1.15) * drift;
+        const blobRadius = radius * (0.58 + 0.12 * Math.cos(phase + i)) + smoothEnergy * 32;
+
+        const grad = ctx.createRadialGradient(bx, by, blobRadius * 0.05, bx, by, blobRadius);
+        grad.addColorStop(0, colors[i % colors.length]);
+        grad.addColorStop(0.55, colors[(i + 1) % colors.length] + "99");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(bx, by, blobRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cymatic water-vibration interference rings when voice speaks
+      const ringCount = 5;
+      for (let r = 1; r <= ringCount; r++) {
+        const baseR = (radius / (ringCount + 0.5)) * r;
+        const rippleOffset = Math.sin(phase * 4 - r * 1.4) * (2 + smoothEnergy * 16);
+        const lobes = 4 + (r % 3) * 2;
+        const waveAmp = 1.2 + (smoothEnergy + bassEnergy) * 11;
+
+        ctx.beginPath();
+        const steps = 90;
+        for (let s = 0; s <= steps; s++) {
+          const theta = (s / steps) * Math.PI * 2;
+          const harmonic =
+            Math.sin(theta * lobes + phase * 3.5) * waveAmp +
+            Math.cos(theta * (lobes + 2) - phase * 2.5) * (waveAmp * 0.5);
+          const dist = Math.max(4, baseR + rippleOffset + harmonic);
+          const px = cx + Math.cos(theta) * dist;
+          const py = cy + Math.sin(theta) * dist;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+
+        ctx.strokeStyle =
+          "rgba(255, 255, 255, " + (0.08 + smoothEnergy * 0.42).toFixed(3) + ")";
+        ctx.lineWidth = 1 + smoothEnergy * 1.8;
+        ctx.stroke();
+      }
+
+      // Glossy glass sphere rim highlight
+      ctx.globalCompositeOperation = "source-over";
+      const rim = ctx.createRadialGradient(
+        cx - radius * 0.25,
+        cy - radius * 0.3,
+        radius * 0.1,
+        cx,
+        cy,
+        radius,
+      );
+      rim.addColorStop(0, "rgba(255,255,255,0.22)");
+      rim.addColorStop(0.65, "rgba(255,255,255,0.02)");
+      rim.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = rim;
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.restore();
+    };
+
+    const tick = (timestamp: number) => {
+      animId = 0;
+      if (disposed || document.hidden || !isPlaying) return;
+
+      // One active orb at 30fps is enough for smooth voice-reactive motion.
+      if (timestamp - lastFrame >= 32) {
+        lastFrame = timestamp;
+        renderFrame();
+      }
+      animId = window.requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      if (isPlaying && !reducedMotion && !document.hidden && !animId) {
+        lastFrame = 0;
+        animId = window.requestAnimationFrame(tick);
       }
     };
-  }, []);
 
-  const togglePlay = async (voice: DemoVoice) => {
-    if (playingId === voice.id) {
-      stopPlayback();
-      return;
-    }
-
-    stopPlayback();
-    setLoadingId(voice.id);
-    setDemoError("");
-
-    try {
-      let url = blobCacheRef.current[voice.id];
-      if (!url) {
-        const res = await runPreviewDemo({
-          data: {
-            id: voice.id,
-            text: voice.sampleText,
-            language_code: voice.langCode,
-            speaker: voice.speaker,
-          },
-        });
-        const bin = atob(res.audio);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const wavBlob = new Blob([bytes], { type: "audio/wav" });
-        url = URL.createObjectURL(wavBlob);
-        blobCacheRef.current[voice.id] = url;
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId) window.cancelAnimationFrame(animId);
+        animId = 0;
+      } else {
+        start();
       }
+    };
 
-      const audio = new Audio(url);
-      audioRef.current = audio;
-
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new AudioCtx();
+    const handleMotionPreference = (event: MediaQueryListEvent) => {
+      reducedMotion = event.matches;
+      if (reducedMotion) {
+        if (animId) window.cancelAnimationFrame(animId);
+        animId = 0;
+        renderFrame();
+      } else {
+        start();
       }
-      if (audioCtxRef.current.state === "suspended") {
-        await audioCtxRef.current.resume();
-      }
+    };
 
-      const source = audioCtxRef.current.createMediaElementSource(audio);
-      const node = audioCtxRef.current.createAnalyser();
-      node.fftSize = 256;
-      source.connect(node);
-      node.connect(audioCtxRef.current.destination);
-      setAnalyser(node);
+    // Preview orbs are painted once and then stay still, instead of running idle RAF loops.
+    renderFrame();
+    if (isPlaying) start();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    motionQuery.addEventListener?.("change", handleMotionPreference);
 
-      audio.onplay = () => setVoicePlayback("voice-showcase", true);
-      audio.onpause = () => setVoicePlayback("voice-showcase", false);
-      audio.onended = () => {
-        setPlayingId(null);
-        setVoicePlayback("voice-showcase", false);
-      };
-      audio.onerror = () => {
-        setPlayingId(null);
-        setVoicePlayback("voice-showcase", false);
-      };
+    return () => {
+      disposed = true;
+      if (animId) window.cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      motionQuery.removeEventListener?.("change", handleMotionPreference);
+    };
+  }, [colors, isPlaying, analyser, size]);
 
-      setLoadingId(null);
-      setPlayingId(voice.id);
-      await audio.play();
-    } catch (err) {
-      console.error("Sarvam demo voice failed:", err);
-      setDemoError(err instanceof Error ? err.message : "Could not play voice preview.");
-      setLoadingId(null);
-      setPlayingId(null);
-      setVoicePlayback("voice-showcase", false);
-    }
-  };
-
-  const prevOrb = () => {
-    stopPlayback();
-    setDemoError("");
-    setActiveIndex((prev) => (prev - 1 + DEMO_VOICES.length) % DEMO_VOICES.length);
-  };
-
-  const nextOrb = () => {
-    stopPlayback();
-    setDemoError("");
-    setActiveIndex((prev) => (prev + 1) % DEMO_VOICES.length);
-  };
-
-  const activeVoice = DEMO_VOICES[activeIndex];
-  const prevVoice = DEMO_VOICES[(activeIndex - 1 + DEMO_VOICES.length) % DEMO_VOICES.length];
-  const nextVoice = DEMO_VOICES[(activeIndex + 1) % DEMO_VOICES.length];
   return (
-    <div className="mx-auto mt-12 max-w-5xl">
-      <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
-        <button
-          type="button"
-          onClick={() => { stopPlayback(); setTab("voices"); }}
-          className={"flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition " + (tab === "voices" ? "border-primary bg-card text-foreground shadow-glow" : "border-border/60 bg-card/40 text-muted-foreground hover:text-foreground")}
-        >
-          <span className="size-2 rounded-full bg-orange-400" />
-          Voice Showcase
-        </button>
-        <button
-          type="button"
-          onClick={() => { stopPlayback(); setTab("workflow"); }}
-          className={"flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition " + (tab === "workflow" ? "border-primary bg-card text-foreground shadow-glow" : "border-border/60 bg-card/40 text-muted-foreground hover:text-foreground")}
-        >
-          <span className="size-2 rounded-full bg-emerald-400" />
-          3-Step Cloning
-        </button>
-        <button
-          type="button"
-          onClick={() => { stopPlayback(); setTab("languages"); }}
-          className={"flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition " + (tab === "languages" ? "border-primary bg-card text-foreground shadow-glow" : "border-border/60 bg-card/40 text-muted-foreground hover:text-foreground")}
-        >
-          <span className="size-2 rounded-full bg-blue-400" />
-          Tamil &amp; English Engine
-        </button>
-      </div>
-
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-card/70 p-6 shadow-2xl backdrop-blur-md sm:p-10">
-        <div
-          className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full blur-3xl transition-all duration-700"
-          style={{ background: activeVoice.glow }}
-        />
-
-        {tab === "voices" && (
-          <div className="relative flex flex-col items-center">
-            <div className="my-6 flex w-full items-center justify-center gap-6 sm:gap-14">
-              <button
-                type="button"
-                onClick={prevOrb}
-                className="hidden flex-col items-center gap-3 opacity-65 transition hover:scale-105 hover:opacity-100 sm:flex"
-              >
-                <InkCymaticOrb colors={prevVoice.colors} isPlaying={false} analyser={null} size={112} />
-                <span className="text-xs font-medium text-muted-foreground">{prevVoice.title}</span>
-              </button>
-
-              <div className="flex flex-col items-center">
-                <button
-                  type="button"
-                  onClick={() => togglePlay(activeVoice)}
-                  disabled={loadingId === activeVoice.id}
-                  className={"group relative flex items-center justify-center rounded-full shadow-2xl transition-all duration-500 " + (playingId === activeVoice.id ? "scale-105" : "hover:scale-105")}
-                  style={{ boxShadow: "0 0 65px " + activeVoice.glow }}
-                >
-                  <InkCymaticOrb
-                    colors={activeVoice.colors}
-                    isPlaying={playingId === activeVoice.id}
-                    analyser={playingId === activeVoice.id ? analyser : null}
-                    size={212}
-                  />
-                  <span className="absolute flex size-14 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-lg transition group-hover:scale-110">
-                    {loadingId === activeVoice.id ? (
-                      <Loader2 className="size-6 animate-spin" />
-                    ) : playingId === activeVoice.id ? (
-                      <Pause className="size-6 fill-current" />
-                    ) : (
-                      <Play className="ml-0.5 size-6 fill-current" />
-                    )}
-                  </span>
-                </button>
-
-                <div className="mt-6 flex items-center gap-4">
-                  <button type="button" onClick={prevOrb} className="rounded-full border border-border bg-background/60 p-2 text-muted-foreground hover:text-foreground">
-                    <ChevronLeft className="size-4" />
-                  </button>
-                  <div className="text-center">
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="font-display text-lg font-semibold text-foreground">{activeVoice.title}</span>
-                      <span className="rounded-full border border-border bg-background/80 px-2.5 py-0.5 text-xs font-medium text-primary">{activeVoice.langLabel}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{activeVoice.subtitle}</p>
-                  </div>
-                  <button type="button" onClick={nextOrb} className="rounded-full border border-border bg-background/60 p-2 text-muted-foreground hover:text-foreground">
-                    <ChevronRight className="size-4" />
-                  </button>
-                </div>
-
-                <p className="mt-4 max-w-md rounded-xl border border-border/60 bg-background/50 px-4 py-2.5 text-center font-tamil text-xs text-muted-foreground">
-                  “{activeVoice.sampleText}”
-                </p>
-
-                {demoError && (
-                  <p className="mt-2 text-center text-xs text-destructive">{demoError}</p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={nextOrb}
-                className="hidden flex-col items-center gap-3 opacity-65 transition hover:scale-105 hover:opacity-100 sm:flex"
-              >
-                <InkCymaticOrb colors={nextVoice.colors} isPlaying={false} analyser={null} size={112} />
-                <span className="text-xs font-medium text-muted-foreground">{nextVoice.title}</span>
-              </button>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-border/60 pt-5">
-              {DEMO_VOICES.map((v, i) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => { stopPlayback(); setDemoError(""); setActiveIndex(i); }}
-                  className={"rounded-full px-3.5 py-1.5 text-xs font-medium transition " + (i === activeIndex ? "bg-primary text-primary-foreground" : "bg-muted/70 text-muted-foreground hover:text-foreground")}
-                >
-                  {v.title}
-                </button>
-              ))}
-              <Button variant="glow" size="sm" onClick={onStartCloning} className="ml-2 rounded-full">
-                <Mic className="mr-1 size-3.5" /> Clone Yours
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {tab === "workflow" && (
-          <div className="grid gap-4 py-6 sm:grid-cols-3">
-            <div className="rounded-2xl border border-border bg-background/50 p-6">
-              <span className="font-display text-3xl font-bold text-primary">01</span>
-              <h3 className="mt-3 font-display text-lg font-semibold">Read a guided phrase</h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">Speak a phonetically rich 15-second Tamil or English script, or upload a clean audio clip.</p>
-            </div>
-            <div className="rounded-2xl border border-border bg-background/50 p-6">
-              <span className="font-display text-3xl font-bold text-primary">02</span>
-              <h3 className="mt-3 font-display text-lg font-semibold">Instant AI Cloning</h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">Our model strips background noise and captures your exact vocal pitch, cadence, and accent.</p>
-            </div>
-            <div className="rounded-2xl border border-border bg-background/50 p-6">
-              <span className="font-display text-3xl font-bold text-primary">03</span>
-              <h3 className="mt-3 font-display text-lg font-semibold">Speak Anything</h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">Type any sentence in Tamil or English, adjust speed, and download studio-ready MP3 audio.</p>
-            </div>
-          </div>
-        )}
-
-        {tab === "languages" && (
-          <div className="mx-auto max-w-2xl py-8 text-center">
-            <h3 className="font-display text-2xl font-bold">
-              Built natively for <span className="font-tamil text-primary">தமிழ்</span> &amp; Indian English
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Trained to preserve authentic Tamil pronunciation—including retroflex sounds like <span className="font-tamil text-foreground">ழ, ற, ண</span>—alongside natural Indian English intonation, saved permanently to your personal account.
-            </p>
-            <Button variant="glow" size="lg" onClick={onStartCloning} className="mt-6 rounded-full">
-              Try It Now in Voice Studio
-            </Button>
-          </div>
-        )}
-      </div>
-    </div>
+    <canvas
+      ref={canvasRef}
+      style={{ width: size, height: size }}
+      className="block rounded-full"
+    />
   );
 }
