@@ -13,3 +13,15 @@ export function setVoicePlayback(source: string, isPlaying: boolean) {
     }),
   );
 }
+
+
+/** Keep the global background ribbons in sync with the selected showcase orb. */
+export function setVoicePalette(colors: [string, string, string]) {
+  if (typeof window === "undefined") return;
+
+  window.dispatchEvent(
+    new CustomEvent("vocal-oli:voice-palette", {
+      detail: { colors },
+    }),
+  );
+}
