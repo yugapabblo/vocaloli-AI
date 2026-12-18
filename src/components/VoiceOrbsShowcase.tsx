@@ -228,16 +228,21 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
     }
   };
 
+  // Selecting a different orb is an intentional play action. The initially
+  // centred orb remains manual so the page never starts speaking on load.
+  const selectVoice = (index: number) => {
+    const nextVoice = DEMO_VOICES[index];
+    if (!nextVoice) return;
+    setActiveIndex(index);
+    void togglePlay(nextVoice);
+  };
+
   const prevOrb = () => {
-    stopPlayback();
-    setDemoError("");
-    setActiveIndex((prev) => (prev - 1 + DEMO_VOICES.length) % DEMO_VOICES.length);
+    selectVoice((activeIndex - 1 + DEMO_VOICES.length) % DEMO_VOICES.length);
   };
 
   const nextOrb = () => {
-    stopPlayback();
-    setDemoError("");
-    setActiveIndex((prev) => (prev + 1) % DEMO_VOICES.length);
+    selectVoice((activeIndex + 1) % DEMO_VOICES.length);
   };
 
   const activeVoice = DEMO_VOICES[activeIndex];
@@ -360,7 +365,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                 <button
                   key={v.id}
                   type="button"
-                  onClick={() => { stopPlayback(); setDemoError(""); setActiveIndex(i); }}
+                  onClick={() => selectVoice(i)}
                   className={"rounded-full px-3.5 py-1.5 text-xs font-medium transition " + (i === activeIndex ? "bg-primary text-primary-foreground" : "bg-muted/70 text-muted-foreground hover:text-foreground")}
                 >
                   {v.title}
