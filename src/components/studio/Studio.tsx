@@ -1223,6 +1223,7 @@ export function Studio() {
                     value={text}
                     onChange={(event) => {
                       setText(event.target.value);
+                      setOutput(null);
                       setGenerateError("");
                     }}
                   />
@@ -1242,6 +1243,7 @@ export function Studio() {
                         if (outputLang !== "en") {
                           setOutputLang("en");
                           setText("");
+                          setOutput(null);
                           setGenerateError("");
                         }
                       }}
@@ -1262,6 +1264,7 @@ export function Studio() {
                         if (outputLang !== "ta") {
                           setOutputLang("ta");
                           setText("");
+                          setOutput(null);
                           setGenerateError("");
                         }
                       }}
@@ -1296,7 +1299,10 @@ export function Studio() {
                     max={2}
                     step={0.1}
                     value={[speed]}
-                    onValueChange={(values) => setSpeed(values[0] ?? 1)}
+                    onValueChange={(values) => {
+                      setSpeed(values[0] ?? 1);
+                      setOutput(null);
+                    }}
                   />
                 </div>
 
