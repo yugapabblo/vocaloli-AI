@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { previewDemoVoice } from "@/lib/sarvam.functions";
-import { setVoicePlayback } from "@/lib/vocal-effects";
+import { setVoicePalette, setVoicePlayback } from "@/lib/vocal-effects";
 import { InkCymaticOrb } from "./InkCymaticOrb";
 
 interface DemoVoice {
@@ -65,6 +65,13 @@ const DEMO_VOICES: DemoVoice[] = [
   },
 ];
 
+interface PlaybackGraph {
+  source: MediaElementAudioSourceNode;
+  analyser: AnalyserNode;
+  compressor: DynamicsCompressorNode;
+  outputGain: GainNode;
+}
+
 type TabMode = "voices" | "workflow" | "languages";
 
 export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => void }) {
@@ -77,14 +84,32 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioGraphRef = useRef<PlaybackGraph | null>(null);
   const blobCacheRef = useRef<Record<string, string>>({});
   const runPreviewDemo = useServerFn(previewDemoVoice);
 
+  const disconnectAudioGraph = () => {
+    const graph = audioGraphRef.current;
+    if (!graph) return;
+
+    audioGraphRef.current = null;
+    for (const node of [graph.source, graph.analyser, graph.compressor, graph.outputGain]) {
+      try {
+        node.disconnect();
+      } catch {
+        // A node may already have been disconnected during browser cleanup.
+      }
+    }
+    setAnalyser(null);
+  };
+
   const stopPlayback = () => {
     setVoicePlayback("voice-showcase", false);
+    disconnectAudioGraph();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
+      audioRef.current = null;
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -95,6 +120,8 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   useEffect(() => {
     return () => {
       stopPlayback();
+      Object.values(blobCacheRef.current).forEach((url) => URL.revokeObjectURL(url));
+      blobCacheRef.current = {};
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
       }
@@ -131,32 +158,59 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       }
 
       const audio = new Audio(url);
+      audio.preload = "auto";
       audioRef.current = audio;
 
       const AudioCtx =
         window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new AudioCtx();
-      }
-      if (audioCtxRef.current.state === "suspended") {
-        await audioCtxRef.current.resume();
-      }
+        (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      let releasePlaybackGraph = () => {};
 
-      const source = audioCtxRef.current.createMediaElementSource(audio);
-      const node = audioCtxRef.current.createAnalyser();
-      node.fftSize = 256;
-      source.connect(node);
-      node.connect(audioCtxRef.current.destination);
-      setAnalyser(node);
+      if (AudioCtx) {
+        if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+          audioCtxRef.current = new AudioCtx();
+        }
+        const context = audioCtxRef.current;
+        if (context.state === "suspended") {
+          await context.resume();
+        }
+
+        const source = context.createMediaElementSource(audio);
+        const node = context.createAnalyser();
+        const compressor = context.createDynamicsCompressor();
+        const outputGain = context.createGain();
+
+        node.fftSize = 512;
+        compressor.threshold.setValueAtTime(-12, context.currentTime);
+        compressor.knee.setValueAtTime(10, context.currentTime);
+        compressor.ratio.setValueAtTime(2.4, context.currentTime);
+        compressor.attack.setValueAtTime(0.004, context.currentTime);
+        compressor.release.setValueAtTime(0.18, context.currentTime);
+        outputGain.gain.setValueAtTime(0.88, context.currentTime);
+
+        source.connect(node);
+        node.connect(compressor);
+        compressor.connect(outputGain);
+        outputGain.connect(context.destination);
+
+        const graph: PlaybackGraph = { source, analyser: node, compressor, outputGain };
+        audioGraphRef.current = graph;
+        releasePlaybackGraph = () => {
+          if (audioGraphRef.current !== graph) return;
+          disconnectAudioGraph();
+        };
+        setAnalyser(node);
+      }
 
       audio.onplay = () => setVoicePlayback("voice-showcase", true);
       audio.onpause = () => setVoicePlayback("voice-showcase", false);
       audio.onended = () => {
+        releasePlaybackGraph();
         setPlayingId(null);
         setVoicePlayback("voice-showcase", false);
       };
       audio.onerror = () => {
+        releasePlaybackGraph();
         setPlayingId(null);
         setVoicePlayback("voice-showcase", false);
       };
@@ -166,6 +220,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       await audio.play();
     } catch (err) {
       console.error("Sarvam demo voice failed:", err);
+      disconnectAudioGraph();
       setDemoError(err instanceof Error ? err.message : "Could not play voice preview.");
       setLoadingId(null);
       setPlayingId(null);
@@ -188,6 +243,11 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const activeVoice = DEMO_VOICES[activeIndex];
   const prevVoice = DEMO_VOICES[(activeIndex - 1 + DEMO_VOICES.length) % DEMO_VOICES.length];
   const nextVoice = DEMO_VOICES[(activeIndex + 1) % DEMO_VOICES.length];
+
+  useEffect(() => {
+    setVoicePalette(activeVoice.colors);
+  }, [activeVoice]);
+
   return (
     <div className="mx-auto mt-12 max-w-5xl">
       <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
