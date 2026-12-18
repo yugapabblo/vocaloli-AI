@@ -828,6 +828,7 @@ export function Studio() {
                   <button
                     type="button"
                     onClick={() => handleLanguageChange("en")}
+                    disabled={cloned || cloning}
                     aria-pressed={lang === "en"}
                     className={
                       "rounded-lg px-4 py-2 text-sm font-medium transition-all " +
@@ -841,6 +842,7 @@ export function Studio() {
                   <button
                     type="button"
                     onClick={() => handleLanguageChange("ta")}
+                    disabled={cloned || cloning}
                     aria-pressed={lang === "ta"}
                     className={
                       "rounded-lg px-4 py-2 font-tamil text-sm font-medium transition-all " +
@@ -1081,7 +1083,16 @@ export function Studio() {
                           <p className="text-xs text-muted-foreground">The recording used to create this voice identity</p>
                         </div>
                         {referenceAudioUrl || sample ? (
-                          <WavePlayer blob={referenceAudioUrl || sample!} filename="original-voice-reference.wav" showDownload={false} />
+                          <WavePlayer
+                            blob={referenceAudioUrl || sample!}
+                            filename="original-voice-reference.wav"
+                            showDownload={false}
+                            onPlaybackError={() => {
+                              setReferenceError(
+                                "The original recording link may have expired. Refresh it to load a new playback link.",
+                              );
+                            }}
+                          />
                         ) : (
                           <p className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-muted-foreground">
                             Original reference audio is not currently available.
