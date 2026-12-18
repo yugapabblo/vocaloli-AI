@@ -8,15 +8,18 @@ export function WavePlayer({
   blob,
   filename,
   showDownload = true,
+  onPlaybackError,
 }: {
   blob: Blob | string;
   filename: string;
   showDownload?: boolean;
+  onPlaybackError?: () => void;
 }) {
   const [url, setUrl] = useState("");
   const [peaks, setPeaks] = useState<number[]>([]);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [playbackError, setPlaybackError] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const playbackSourceId = useId();
 
@@ -31,6 +34,7 @@ export function WavePlayer({
 
     setUrl(sourceUrl);
     setProgress(0);
+    setPlaybackError(false);
 
     const loadPeaks = async () => {
       try {
@@ -81,6 +85,12 @@ export function WavePlayer({
           setProgress(0);
           setVoicePlayback(playbackSourceId, false);
         }}
+        onError={() => {
+          setPlaying(false);
+          setVoicePlayback(playbackSourceId, false);
+          setPlaybackError(true);
+          onPlaybackError?.();
+        }}
         onTimeUpdate={(event) => {
           const audio = event.currentTarget;
           if (audio.duration && isFinite(audio.duration)) {
@@ -113,6 +123,12 @@ export function WavePlayer({
           />
         ))}
       </div>
+
+      {playbackError && (
+        <span className="max-w-28 text-[11px] leading-tight text-amber-300" role="alert">
+          Audio could not be loaded. Refresh the reference and try again.
+        </span>
+      )}
 
       {showDownload && (
         <Button
