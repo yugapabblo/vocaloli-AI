@@ -77,20 +77,130 @@ export async function getPeaks(blob: Blob, bars = 80): Promise<number[]> {
   }
 }
 
-/** Decode any browser-recorded audio (webm/ogg/etc.) and re-encode it as 16-bit mono WAV. */
-export async function toWav(blob: Blob): Promise<Blob> {
-  if (blob.type === "audio/wav" || blob.type === "audio/x-wav" || blob.type === "audio/mpeg") return blob;
+export type VoiceSampleReport = {
+  durationSeconds: number;
+  estimatedSpeechSeconds: number;
+  speechRatio: number;
+  rmsDbfs: number;
+  peakDbfs: number;
+  clippedPercent: number;
+  canClone: boolean;
+  warnings: string[];
+};
+
+/**
+ * Inspect the reference clip before sending it for cloning.
+ * This is a client-side preflight estimate; Sarvam performs the authoritative
+ * speech, noise, duration and clipping checks during voice creation.
+ */
+export async function inspectVoiceSample(blob: Blob): Promise<VoiceSampleReport> {
   const ctx = new window.AudioContext();
+
   try {
-    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
-    const mono = new Float32Array(buf.length);
-    for (let c = 0; c < buf.numberOfChannels; c++) {
-      const ch = buf.getChannelData(c);
-      for (let i = 0; i < ch.length; i++) mono[i] = (mono[i] ?? 0) + (ch[i] ?? 0) / buf.numberOfChannels;
+    const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const frameSize = Math.max(1, Math.floor(audio.sampleRate * 0.01));
+    let sumSquares = 0;
+    let sampleCount = 0;
+    let peak = 0;
+    let clippedSamples = 0;
+    let activeFrames = 0;
+    const channelData = Array.from(
+      { length: audio.numberOfChannels },
+      (_, channel) => audio.getChannelData(channel),
+    );
+
+    for (let frameStart = 0; frameStart < audio.length; frameStart += frameSize) {
+      const frameEnd = Math.min(audio.length, frameStart + frameSize);
+      let frameSquares = 0;
+      let frameCount = 0;
+
+      for (const channel of channelData) {
+        for (let i = frameStart; i < frameEnd; i++) {
+          const value = channel[i] ?? 0;
+          const absolute = Math.abs(value);
+          sumSquares += value * value;
+          frameSquares += value * value;
+          sampleCount++;
+          frameCount++;
+          if (absolute > peak) peak = absolute;
+          if (absolute >= 0.995) clippedSamples++;
+        }
+      }
+
+      const frameRms = Math.sqrt(frameSquares / Math.max(1, frameCount));
+      if (frameRms >= 0.006) activeFrames++;
     }
-    return encodeWav(mono, buf.sampleRate);
+
+    const durationSeconds = audio.duration;
+    const frameDuration = frameSize / audio.sampleRate;
+    const estimatedSpeechSeconds = Math.min(
+      durationSeconds,
+      activeFrames * frameDuration,
+    );
+    const speechRatio = estimatedSpeechSeconds / Math.max(durationSeconds, 0.001);
+    const rms = Math.sqrt(sumSquares / Math.max(1, sampleCount));
+    const rmsDbfs = 20 * Math.log10(Math.max(rms, 1e-8));
+    const peakDbfs = 20 * Math.log10(Math.max(peak, 1e-8));
+    const clippedPercent = (clippedSamples / Math.max(1, sampleCount)) * 100;
+    const warnings: string[] = [];
+
+    if (durationSeconds < 5) {
+      warnings.push("Record at least 5 seconds. A 10–15 second sample is recommended.");
+    }
+    if (estimatedSpeechSeconds < 4 || speechRatio < 0.4) {
+      warnings.push("Speak continuously for a little longer and avoid long silent gaps.");
+    }
+    if (clippedPercent > 1) {
+      warnings.push("The recording appears clipped. Move slightly farther from the microphone.");
+    }
+    if (rmsDbfs <= -55) {
+      warnings.push("The recording is almost silent. Check microphone input and record again.");
+    }
+    if (durationSeconds > 60) {
+      warnings.push("Only the first 60 seconds can be used. Consider trimming the recording.");
+    }
+
+    const canClone =
+      durationSeconds >= 5 &&
+      estimatedSpeechSeconds >= 4 &&
+      speechRatio >= 0.4 &&
+      clippedPercent <= 1 &&
+      rmsDbfs > -55;
+
+    return {
+      durationSeconds,
+      estimatedSpeechSeconds,
+      speechRatio,
+      rmsDbfs,
+      peakDbfs,
+      clippedPercent,
+      canClone,
+      warnings,
+    };
   } finally {
     void ctx.close();
+  }
+}
+
+/** Decode an uploaded/recorded clip and normalize its container to mono 24 kHz PCM WAV. */
+export async function toWav(blob: Blob): Promise<Blob> {
+  const decodeContext = new window.AudioContext();
+
+  try {
+    const sourceBuffer = await decodeContext.decodeAudioData(await blob.arrayBuffer());
+    const targetSampleRate = 24000;
+    const frameCount = Math.max(1, Math.ceil(sourceBuffer.duration * targetSampleRate));
+    const offlineContext = new OfflineAudioContext(1, frameCount, targetSampleRate);
+    const source = offlineContext.createBufferSource();
+
+    source.buffer = sourceBuffer;
+    source.connect(offlineContext.destination);
+    source.start(0);
+
+    const rendered = await offlineContext.startRendering();
+    return encodeWav(rendered.getChannelData(0), targetSampleRate);
+  } finally {
+    void decodeContext.close();
   }
 }
 
