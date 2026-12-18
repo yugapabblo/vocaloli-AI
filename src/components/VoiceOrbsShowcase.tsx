@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Mic, Pause, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { base64ToMp3 } from "@/lib/audio";
+import { previewDemoVoice } from "@/lib/sarvam.functions";
+import { InkCymaticOrb } from "./InkCymaticOrb";
 
 interface DemoVoice {
   id: string;
@@ -8,8 +12,9 @@ interface DemoVoice {
   subtitle: string;
   langLabel: string;
   langCode: "ta-IN" | "en-IN";
+  speaker: "anushka" | "karun" | "manisha" | "abhilash";
   sampleText: string;
-  gradient: string;
+  colors: [string, string, string];
   glow: string;
 }
 
@@ -20,28 +25,31 @@ const DEMO_VOICES: DemoVoice[] = [
     subtitle: "Warm, expressive storytelling in native Tamil",
     langLabel: "தமிழ்",
     langCode: "ta-IN",
+    speaker: "anushka",
     sampleText: "வணக்கம்! இது குரல் ஒலி ஏஐ. உங்கள் சொந்த குரலில் எதையும் பேச வைக்கலாம்.",
-    gradient: "radial-gradient(circle at 30% 30%, #fb923c, #ea580c 55%, #7c2d12 100%)",
+    colors: ["#fb923c", "#f43f5e", "#7c2d12"],
     glow: "rgba(249, 115, 22, 0.45)",
   },
   {
     id: "english-conv",
     title: "Conversational",
-    subtitle: "Natural Indian English voice for creators & podcasts",
+    subtitle: "Natural Indian English AI agent for creators & podcasts",
     langLabel: "EN-IN",
     langCode: "en-IN",
+    speaker: "karun",
     sampleText: "Hey there! Clone your voice in just fifteen seconds and bring any script to life.",
-    gradient: "radial-gradient(circle at 30% 30%, #60a5fa, #3b82f6 50%, #7c3aed 100%)",
+    colors: ["#38bdf8", "#818cf8", "#c084fc"],
     glow: "rgba(99, 102, 241, 0.45)",
   },
   {
     id: "tamil-podcast",
     title: "Tamil Podcast",
-    subtitle: "Clear, engaging tone for reels, videos & education",
+    subtitle: "Clear, engaging voice for reels, videos & education",
     langLabel: "தமிழ்",
     langCode: "ta-IN",
+    speaker: "abhilash",
     sampleText: "தமிழ் மற்றும் ஆங்கிலத்தில் மிகத் துல்லியமான குரல் பதிவு இப்போது மிக எளிது.",
-    gradient: "radial-gradient(circle at 35% 25%, #34d399, #059669 55%, #064e3b 100%)",
+    colors: ["#34d399", "#06b6d4", "#3b82f6"],
     glow: "rgba(16, 185, 129, 0.4)",
   },
   {
@@ -50,8 +58,9 @@ const DEMO_VOICES: DemoVoice[] = [
     subtitle: "Dynamic vocal depth for dubbing and short-form video",
     langLabel: "EN-IN",
     langCode: "en-IN",
+    speaker: "manisha",
     sampleText: "From dramatic narration to everyday dialogue, every word sounds unmistakably like you.",
-    gradient: "radial-gradient(circle at 30% 30%, #f472b6, #db2777 55%, #4c1d95 100%)",
+    colors: ["#f472b6", "#a855f7", "#3b82f6"],
     glow: "rgba(236, 72, 153, 0.45)",
   },
 ];
@@ -62,32 +71,83 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const [tab, setTab] = useState<TabMode>("voices");
   const [activeIndex, setActiveIndex] = useState(1);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const blobCacheRef = useRef<Record<string, string>>({});
+  const runPreviewDemo = useServerFn(previewDemoVoice);
 
   const stopPlayback = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
     }
     setPlayingId(null);
   };
 
-  useEffect(() => () => stopPlayback(), []);
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, []);
 
-  const togglePlay = (voice: DemoVoice) => {
+  const togglePlay = async (voice: DemoVoice) => {
     if (playingId === voice.id) {
       stopPlayback();
       return;
     }
+
     stopPlayback();
-    setPlayingId(voice.id);
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      const utter = new SpeechSynthesisUtterance(voice.sampleText);
-      utter.lang = voice.langCode;
-      utter.rate = 0.98;
-      utter.onend = () => setPlayingId(null);
-      utter.onerror = () => setPlayingId(null);
-      window.speechSynthesis.speak(utter);
-    } else {
-      window.setTimeout(() => setPlayingId(null), 3000);
+    setLoadingId(voice.id);
+
+    try {
+      let url = blobCacheRef.current[voice.id];
+      if (!url) {
+        const res = await runPreviewDemo({
+          data: {
+            id: voice.id,
+            text: voice.sampleText,
+            language_code: voice.langCode,
+            speaker: voice.speaker,
+          },
+        });
+        const mp3Blob = base64ToMp3(res.audio);
+        url = URL.createObjectURL(mp3Blob);
+        blobCacheRef.current[voice.id] = url;
+      }
+
+      const audio = new Audio(url);
+      audioRef.current = audio;
+
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === "suspended") {
+        await audioCtxRef.current.resume();
+      }
+
+      const source = audioCtxRef.current.createMediaElementSource(audio);
+      const node = audioCtxRef.current.createAnalyser();
+      node.fftSize = 256;
+      source.connect(node);
+      node.connect(audioCtxRef.current.destination);
+      setAnalyser(node);
+
+      audio.onended = () => setPlayingId(null);
+      audio.onerror = () => setPlayingId(null);
+
+      setLoadingId(null);
+      setPlayingId(voice.id);
+      await audio.play();
+    } catch {
+      setLoadingId(null);
+      setPlayingId(null);
     }
   };
 
@@ -145,9 +205,9 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
               <button
                 type="button"
                 onClick={prevOrb}
-                className="hidden flex-col items-center gap-3 opacity-60 transition hover:scale-105 hover:opacity-95 sm:flex"
+                className="hidden flex-col items-center gap-3 opacity-65 transition hover:scale-105 hover:opacity-100 sm:flex"
               >
-                <div className="size-28 rounded-full shadow-lg" style={{ background: prevVoice.gradient }} />
+                <InkCymaticOrb colors={prevVoice.colors} isPlaying={false} analyser={null} size={112} />
                 <span className="text-xs font-medium text-muted-foreground">{prevVoice.title}</span>
               </button>
 
@@ -155,11 +215,24 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                 <button
                   type="button"
                   onClick={() => togglePlay(activeVoice)}
-                  className={"group relative flex size-44 items-center justify-center rounded-full shadow-2xl transition-all duration-500 sm:size-52 " + (playingId === activeVoice.id ? "scale-105" : "hover:scale-105")}
-                  style={{ background: activeVoice.gradient, boxShadow: "0 0 60px " + activeVoice.glow }}
+                  disabled={loadingId === activeVoice.id}
+                  className={"group relative flex items-center justify-center rounded-full shadow-2xl transition-all duration-500 " + (playingId === activeVoice.id ? "scale-105" : "hover:scale-105")}
+                  style={{ boxShadow: "0 0 65px " + activeVoice.glow }}
                 >
-                  <span className="flex size-14 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-lg transition group-hover:scale-110">
-                    {playingId === activeVoice.id ? <Pause className="size-6 fill-current" /> : <Play className="ml-0.5 size-6 fill-current" />}
+                  <InkCymaticOrb
+                    colors={activeVoice.colors}
+                    isPlaying={playingId === activeVoice.id}
+                    analyser={playingId === activeVoice.id ? analyser : null}
+                    size={212}
+                  />
+                  <span className="absolute flex size-14 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-lg transition group-hover:scale-110">
+                    {loadingId === activeVoice.id ? (
+                      <Loader2 className="size-6 animate-spin" />
+                    ) : playingId === activeVoice.id ? (
+                      <Pause className="size-6 fill-current" />
+                    ) : (
+                      <Play className="ml-0.5 size-6 fill-current" />
+                    )}
                   </span>
                 </button>
 
@@ -187,9 +260,9 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
               <button
                 type="button"
                 onClick={nextOrb}
-                className="hidden flex-col items-center gap-3 opacity-60 transition hover:scale-105 hover:opacity-95 sm:flex"
+                className="hidden flex-col items-center gap-3 opacity-65 transition hover:scale-105 hover:opacity-100 sm:flex"
               >
-                <div className="size-28 rounded-full shadow-lg" style={{ background: nextVoice.gradient }} />
+                <InkCymaticOrb colors={nextVoice.colors} isPlaying={false} analyser={null} size={112} />
                 <span className="text-xs font-medium text-muted-foreground">{nextVoice.title}</span>
               </button>
             </div>
