@@ -20,8 +20,8 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
-import { base64ToMp3, toWav } from "@/lib/audio";
-import { createVoice, generateSpeech } from "@/lib/sarvam.functions";
+import { base64ToMp3, toWav, type VoiceSampleReport } from "@/lib/audio";
+import { createVoice, deleteVoice, generateSpeech, getVoiceDetails } from "@/lib/sarvam.functions";
 import { supabase, type SavedVoice } from "@/lib/supabase";
 import { AuthCard } from "./AuthCard";
 import { Recorder } from "./Recorder";
@@ -117,15 +117,28 @@ export function Studio() {
   const [vaultError, setVaultError] = useState("");
   const [savedVoices, setSavedVoices] = useState<SavedVoice[]>([]);
   const [deletingVoiceId, setDeletingVoiceId] = useState<string | null>(null);
+  const [qualityReport, setQualityReport] = useState<VoiceSampleReport | null>(null);
+  const [referenceText, setReferenceText] = useState("");
+  const [referenceAudioUrl, setReferenceAudioUrl] = useState("");
+  const [referenceLoading, setReferenceLoading] = useState(false);
+  const [referenceError, setReferenceError] = useState("");
+  const [identityTestAudio, setIdentityTestAudio] = useState<Blob | null>(null);
+  const [identityTestBusy, setIdentityTestBusy] = useState(false);
+  const [identityTestError, setIdentityTestError] = useState("");
+  const [identityReviewed, setIdentityReviewed] = useState(false);
 
   const runCreateVoice = useServerFn(createVoice);
   const runGenerateSpeech = useServerFn(generateSpeech);
+  const runGetVoiceDetails = useServerFn(getVoiceDetails);
+  const runDeleteVoice = useServerFn(deleteVoice);
 
   // These refs prevent work started under one login from updating another login's UI.
   const activeUserIdRef = useRef<string | null>(null);
   const cloneRequestRef = useRef(0);
   const generateRequestRef = useRef(0);
   const previousUserIdRef = useRef<string | null | undefined>(undefined);
+  const voiceDetailsRequestRef = useRef(0);
+  const identityTestRequestRef = useRef(0);
   const currentUserId = user?.id ?? null;
 
   useEffect(() => {
@@ -195,6 +208,17 @@ export function Studio() {
     setVaultLoading(false);
     setSavedVoices([]);
     setDeletingVoiceId(null);
+    setQualityReport(null);
+    setReferenceText("");
+    setReferenceAudioUrl("");
+    setReferenceLoading(false);
+    setReferenceError("");
+    setIdentityTestAudio(null);
+    setIdentityTestBusy(false);
+    setIdentityTestError("");
+    setIdentityReviewed(false);
+    voiceDetailsRequestRef.current += 1;
+    identityTestRequestRef.current += 1;
   }, [currentUserId]);
 
   // Load the current user's vault and ignore responses from obsolete requests.
@@ -261,7 +285,9 @@ export function Studio() {
     }
   };
 
-  const selectSavedVoice = (voice: SavedVoice) => {
+  const selectSavedVoice = async (voice: SavedVoice) => {
+    const detailsRequestId = ++voiceDetailsRequestRef.current;
+    identityTestRequestRef.current += 1;
     cloneRequestRef.current += 1;
     generateRequestRef.current += 1;
     setCloning(false);
@@ -271,50 +297,80 @@ export function Studio() {
     setLang(voice.language);
     setScriptIdx(0);
     setSample(null);
+    setQualityReport(null);
     setConsent(false);
     setCloned(true);
     setOutput(null);
     setGenerateError("");
     setCloneError("");
+    setReferenceText("");
+    setReferenceAudioUrl("");
+    setReferenceError("");
+    setIdentityTestAudio(null);
+    setIdentityTestError("");
+    setIdentityReviewed(false);
+    setReferenceLoading(true);
+
+    try {
+      const details = await runGetVoiceDetails({ data: { id: voice.id } });
+      if (voiceDetailsRequestRef.current !== detailsRequestId) return;
+      setReferenceText(details.reference_text ?? "");
+      setReferenceAudioUrl(details.reference_audio_url ?? "");
+      if (!details.reference_audio_url) {
+        setReferenceError(
+          "The original recording link is unavailable right now. Your saved voice remains usable, but an A/B identity comparison cannot be completed.",
+        );
+      }
+      setText(details.reference_text ?? "");
+    } catch (detailsError) {
+      if (voiceDetailsRequestRef.current === detailsRequestId) {
+        setReferenceError(messageFrom(detailsError, "Could not load the original voice reference."));
+      }
+    } finally {
+      if (voiceDetailsRequestRef.current === detailsRequestId) setReferenceLoading(false);
+    }
 
     window.setTimeout(() => {
-      document.getElementById("playground")?.scrollIntoView({ behavior: "smooth" });
+      document.getElementById("identity-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 50);
   };
 
   const deleteSavedVoice = async (id: string) => {
     if (!user || deletingVoiceId) return;
-
     const voiceToDelete = savedVoices.find((voice) => voice.id === id);
     if (!voiceToDelete) return;
+    if (!window.confirm('Delete "' + voiceToDelete.name + '" permanently? This also removes its cloned audio from the voice provider.')) return;
 
     const ownerId = user.id;
     setDeletingVoiceId(id);
     setVaultError("");
 
     try {
-      const { data: deleted, error: deleteError } = await supabase
-        .from("cloned_voices")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", ownerId)
-        .select("id")
-        .maybeSingle();
-
+      await runDeleteVoice({ data: { id } });
       if (activeUserIdRef.current !== ownerId) return;
-      if (deleteError) throw deleteError;
-      if (!deleted) {
-        throw new Error("This saved voice was not found or could not be deleted.");
-      }
-
       setSavedVoices((previous) => previous.filter((voice) => voice.id !== id));
 
       if (voiceToDelete.voice_id === voiceId) {
+        cloneRequestRef.current += 1;
         generateRequestRef.current += 1;
+        voiceDetailsRequestRef.current += 1;
+        identityTestRequestRef.current += 1;
         setVoiceId("");
         setCloned(false);
+        setCloning(false);
         setGenerating(false);
         setOutput(null);
+        setSample(null);
+        setQualityReport(null);
+        setReferenceText("");
+        setReferenceAudioUrl("");
+        setReferenceError("");
+        setReferenceLoading(false);
+        setIdentityTestAudio(null);
+        setIdentityTestBusy(false);
+        setIdentityTestError("");
+        setIdentityReviewed(false);
+        setText("");
         setGenerateError("");
       }
     } catch (deleteError) {
@@ -348,7 +404,7 @@ export function Studio() {
   }
 
   const step1Done = name.trim().length > 0;
-  const canClone = step1Done && !!sample && consent && !cloning && !cloned;
+  const canClone = step1Done && !!sample && qualityReport?.canClone === true && consent && !cloning && !cloned;
   const script = SCRIPTS[lang][scriptIdx] ?? SCRIPTS[lang][0];
 
   const handleLanguageChange = (nextLang: Lang) => {
@@ -368,17 +424,23 @@ export function Studio() {
     setOutput(null);
     setCloneError("");
     setGenerateError("");
+    setQualityReport(null);
+    setReferenceText("");
+    setReferenceAudioUrl("");
+    setReferenceError("");
+    setIdentityTestAudio(null);
+    setIdentityTestError("");
+    setIdentityReviewed(false);
   };
 
   const createClone = async () => {
-    if (!sample || !step1Done || !consent || cloning || cloned) return;
+    if (!sample || !step1Done || qualityReport?.canClone !== true || !consent || cloning || cloned) return;
 
     const ownerId = user.id;
     const requestId = ++cloneRequestRef.current;
     const sampleToClone = sample;
     const nameToSave = name.trim();
     const languageToSave = lang;
-
     const isCurrentRequest = () =>
       activeUserIdRef.current === ownerId && cloneRequestRef.current === requestId;
 
@@ -391,62 +453,88 @@ export function Studio() {
       if (!isCurrentRequest()) return;
 
       const form = new FormData();
-      form.append("file", new File([wav], "sample.wav", { type: "audio/wav" }));
+      form.append("file", new File([wav], "reference.wav", { type: "audio/wav" }));
       form.append("name", nameToSave);
       form.append("language", SARVAM_LANG[languageToSave]);
 
+      // The server creates the provider voice and persists ownership in one operation.
       const result = await runCreateVoice({ data: form });
       if (!isCurrentRequest()) return;
-      if (!result?.voice_id) {
-        throw new Error("The voice service did not return a voice ID.");
+      if (!result?.voice_id || !result.saved_voice) {
+        throw new Error("The voice service did not return a saved voice profile.");
       }
 
-      // Keep the newly created voice usable even if the optional vault insert fails.
+      const savedVoice = result.saved_voice as SavedVoice;
       setVoiceId(result.voice_id);
       setCloned(true);
       setOutput(null);
-      setSample(null);
+      setSample(sampleToClone);
       setConsent(false);
+      setSavedVoices((previous) => [
+        savedVoice,
+        ...previous.filter((voice) => voice.id !== savedVoice.id),
+      ]);
 
-      const { data: inserted, error: insertError } = await supabase
-        .from("cloned_voices")
-        .insert({
-          user_id: ownerId,
-          voice_id: result.voice_id,
-          name: nameToSave,
-          language: languageToSave,
-        })
-        .select()
-        .single();
-
-      if (!isCurrentRequest()) return;
-
-      if (insertError) {
-        setCloneError(
-          "Your voice was created and is ready to use, but it could not be saved to your Voice Vault. " +
-            messageFrom(insertError, "Please check your connection and database permissions."),
-        );
-      } else if (inserted) {
-        setSavedVoices((previous) => [inserted as SavedVoice, ...previous]);
-      } else {
-        setCloneError(
-          "Your voice was created and is ready to use, but the Voice Vault did not confirm that it was saved.",
-        );
-      }
+      setReferenceText(result.reference_text ?? "");
+      setReferenceAudioUrl(result.reference_audio_url ?? "");
+      setReferenceError(
+        result.reference_audio_url
+          ? ""
+          : "The voice was created, but its original recording link could not be loaded. Try reloading this voice later.",
+      );
+      setIdentityTestAudio(null);
+      setIdentityTestError("");
+      setIdentityReviewed(false);
+      setText(result.reference_text ?? SCRIPTS[languageToSave][scriptIdx]?.text ?? "");
 
       window.setTimeout(() => {
         if (isCurrentRequest()) {
-          document.getElementById("playground")?.scrollIntoView({ behavior: "smooth" });
+          document.getElementById("identity-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       }, 50);
     } catch (cloneError) {
       if (isCurrentRequest()) {
-        setCloneError(
-          messageFrom(cloneError, "Voice cloning failed. Try a longer, clearer sample."),
-        );
+        setCloneError(messageFrom(cloneError, "Voice cloning failed. Try a longer, clearer sample."));
       }
     } finally {
       if (isCurrentRequest()) setCloning(false);
+    }
+  };
+
+  const runIdentityTest = async () => {
+    const voiceIdToTest = voiceId;
+    const textToTest = referenceText.trim();
+    const ownerId = user.id;
+    if (!voiceIdToTest || !textToTest || identityTestBusy || (!referenceAudioUrl && !sample)) return;
+
+    const requestId = ++identityTestRequestRef.current;
+    const isCurrentRequest = () =>
+      activeUserIdRef.current === ownerId && identityTestRequestRef.current === requestId;
+
+    setIdentityTestBusy(true);
+    setIdentityTestError("");
+    setIdentityTestAudio(null);
+    setIdentityReviewed(false);
+
+    try {
+      // Recreate the exact ASR transcript at natural pace for a fair A/B comparison.
+      const result = await runGenerateSpeech({
+        data: {
+          voice_id: voiceIdToTest,
+          text: textToTest,
+          language_code: SARVAM_LANG[lang],
+          pace: 1,
+        },
+      });
+      if (!isCurrentRequest()) return;
+      if (!result?.audio) throw new Error("The voice identity test returned no audio.");
+      setIdentityTestAudio(base64ToMp3(result.audio));
+    } catch (testError) {
+      if (isCurrentRequest()) {
+        setIdentityTestError(messageFrom(testError, "Could not generate the identity test. Please try again."));
+      }
+    } finally {
+      if (isCurrentRequest()) setIdentityTestBusy(false);
     }
   };
 
@@ -556,24 +644,19 @@ export function Studio() {
         {/* Left Sidebar: Luxury Voice Vault */}
         <aside className="lg:sticky lg:top-24">
           <div className={luxuryCard}>
-            <div className="mb-5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                  <AudioWaveform className="size-4" />
+            <div className="mb-5">
+              <StepHeader
+                n={5}
+                title="Voice Vault"
+                subtitle="Manage your saved voice identities"
+                done={savedVoices.length > 0}
+                active={!!user}
+              />
+              <div className="flex justify-end">
+                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                  {savedVoices.length} saved
                 </span>
-                <div>
-                  <h3 className="font-display text-base font-bold text-foreground">
-                    Voice Vault
-                  </h3>
-                  <p className="text-[11px] text-muted-foreground">
-                    Tap any voice to load
-                  </p>
-                </div>
               </div>
-
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-foreground">
-                {savedVoices.length}
-              </span>
             </div>
 
             {vaultLoading ? (
@@ -664,8 +747,15 @@ export function Studio() {
 
         {/* Right Column: 3-Step Precision Studio */}
         <div className="space-y-6">
-          {/* Step 1 */}
+          {/* Step 1: Voice profile */}
           <section className={luxuryCard}>
+            <StepHeader
+              n={1}
+              title="Voice Profile"
+              subtitle="Name your voice and choose the language of its reference recording"
+              done={step1Done}
+              active={true}
+            />
             <div className="grid gap-5 sm:grid-cols-[1fr_auto] sm:items-end">
               <div className="space-y-2">
                 <Label
@@ -726,8 +816,8 @@ export function Studio() {
           <section className={luxuryCard}>
             <StepHeader
               n={2}
-              title="Acoustic Calibration"
-              subtitle="Record a 15-second studio sample or upload a clean vocal clip"
+              title="Voice Capture & Creation"
+              subtitle="Record a clean 10–15 second reference or upload your own recording"
               done={cloned || (!!sample && consent)}
               active={step1Done}
             />
@@ -770,8 +860,10 @@ export function Studio() {
 
             <Recorder
               audio={sample}
+              onQualityChange={setQualityReport}
               onAudio={(nextSample) => {
                 setSample(nextSample);
+                setQualityReport(null);
                 if (nextSample) {
                   // A newly recorded sample starts a new clone workflow.
                   cloneRequestRef.current += 1;
@@ -819,8 +911,12 @@ export function Studio() {
                 {!step1Done
                   ? "Enter a voice profile name above"
                   : !sample
-                    ? "Record or upload a 15-second sample"
-                    : "Confirm permission checkbox"}{" "}
+                    ? "Record or upload a 10–15 second sample"
+                    : qualityReport === null
+                      ? "Checking reference audio quality"
+                      : !qualityReport.canClone
+                        ? "Improve the reference recording before cloning"
+                        : "Confirm that you have permission to clone this voice"}{" "}
                 to unlock cloning.
               </p>
             )}
@@ -856,22 +952,142 @@ export function Studio() {
             )}
           </section>
 
-          {/* Step 3 */}
-          <section
-            id="playground"
-            className={luxuryCard + (cloned ? "" : " pointer-events-none opacity-45")}
-            aria-disabled={!cloned}
-          >
+          {/* Step 3: Voice identity review */}
+          <section id="identity-review" className={luxuryCard + (cloned ? "" : " pointer-events-none opacity-45")}>
             <StepHeader
               n={3}
-              title="Speech Synthesis Console"
+              title="Voice Identity Review"
+              subtitle="Compare the original recording against a same-text clone"
+              done={identityReviewed}
+              active={cloned}
+            />
+
+            {cloned ? (
+              <div className="space-y-5">
+                {referenceLoading ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 p-4 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" /> Loading your original reference…
+                  </div>
+                ) : (
+                  <>
+                    <div className="rounded-2xl border border-white/10 bg-black/25 p-4">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">
+                        Sarvam's recognised reference transcript
+                      </p>
+                      {referenceText ? (
+                        <p className={"text-sm leading-relaxed text-foreground " + (lang === "ta" ? "font-tamil" : "")}>
+                          “{referenceText}”
+                        </p>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          The reference transcript is unavailable. Reload this voice to try retrieving it again.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="space-y-2 rounded-2xl border border-white/10 bg-black/25 p-4">
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">A · Original voice</p>
+                          <p className="text-xs text-muted-foreground">The recording used to create this voice identity</p>
+                        </div>
+                        {referenceAudioUrl || sample ? (
+                          <WavePlayer blob={referenceAudioUrl || sample!} filename="original-voice-reference.wav" showDownload={false} />
+                        ) : (
+                          <p className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-muted-foreground">
+                            Original reference audio is not currently available.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-2 rounded-2xl border border-white/10 bg-black/25 p-4">
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">B · Cloned voice</p>
+                          <p className="text-xs text-muted-foreground">The clone reading exactly the same recognised words</p>
+                        </div>
+                        {identityTestAudio ? (
+                          <WavePlayer blob={identityTestAudio} filename="voice-identity-test.mp3" showDownload={false} />
+                        ) : (
+                          <div className="flex min-h-[72px] items-center justify-center rounded-xl border border-dashed border-white/10 p-3 text-center text-xs text-muted-foreground">
+                            Run the identity test to hear the cloned version here.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <Button
+                      variant="glow"
+                      className="w-full rounded-xl"
+                      onClick={() => void runIdentityTest()}
+                      disabled={
+                        !referenceText.trim() ||
+                        (!referenceAudioUrl && !sample) ||
+                        identityTestBusy ||
+                        generating ||
+                        referenceLoading
+                      }
+                    >
+                      {identityTestBusy ? (
+                        <Loader2 className="mr-2 size-4 animate-spin" />
+                      ) : (
+                        <AudioWaveform className="mr-2 size-4" />
+                      )}
+                      {identityTestBusy ? "Generating comparison…" : "Run same-text identity test"}
+                    </Button>
+
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Listen to both samples. They contain the same words, so you can focus on vocal identity, pronunciation, rhythm and consistency. This is a listening comparison, not an objective similarity score.
+                    </p>
+
+                    {referenceError && (
+                      <p className="text-xs text-amber-300" role="status">{referenceError}</p>
+                    )}
+                    {identityTestError && (
+                      <p className="text-sm text-destructive" role="alert">{identityTestError}</p>
+                    )}
+
+                    <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                      <Checkbox
+                        id="identity-reviewed"
+                        checked={identityReviewed}
+                        disabled={!identityTestAudio || !(referenceAudioUrl || sample)}
+                        onCheckedChange={(checked) => setIdentityReviewed(checked === true)}
+                        className="mt-0.5"
+                      />
+                      <Label htmlFor="identity-reviewed" className="cursor-pointer text-sm leading-relaxed text-muted-foreground">
+                        I listened to both recordings and confirmed that this clone represents the voice I intended to create.
+                      </Label>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-white/10 bg-black/20 p-6 text-center">
+                <p className="text-sm text-muted-foreground">
+                  Your original and cloned voice recordings will appear here after the voice is created.
+                </p>
+              </div>
+            )}
+          </section>
+
+          {/* Step 4: Generate new speech */}
+          <section
+            id="playground"
+            className={luxuryCard + (cloned && identityReviewed ? "" : " pointer-events-none opacity-45")}
+            aria-disabled={!cloned || !identityReviewed}
+          >
+            <StepHeader
+              n={4}
+              title="Speech Generation"
               subtitle={
-                cloned
-                  ? "Active voice: " + name
-                  : "Select a saved voice or create a new clone to unlock"
+                !cloned
+                  ? "Create or select a saved voice first"
+                  : !identityReviewed
+                    ? "Complete the voice identity comparison above to unlock generation"
+                    : "Active verified voice: " + name
               }
               done={!!output}
-              active={cloned}
+              active={cloned && identityReviewed}
             />
 
             {cloned ? (
@@ -917,7 +1133,7 @@ export function Studio() {
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                  This screen currently sends the selected voice, text, language, and speaking pace with each request. A stability value is not part of the current request.
+                  Speech is generated using this saved custom voice ID. Keep the pace near 1.0× when preserving the reference performance is your priority.
                 </p>
 
                 <Button
@@ -951,7 +1167,7 @@ export function Studio() {
             ) : (
               <div className="rounded-2xl border border-dashed border-white/10 bg-black/20 p-6 text-center">
                 <p className="text-sm text-muted-foreground">
-                  Pick any voice from your <strong>Voice Vault</strong> on the left—or finish Step 2 above—to start generating audio.
+                  Create a voice, complete its original-versus-clone identity review, then generate new speech here.
                 </p>
               </div>
             )}
