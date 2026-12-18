@@ -173,6 +173,10 @@ export const createVoice = createServerFn({ method: "POST" })
       throw new Error("The reference recording must be smaller than 50 MB.");
     }
 
+    if (d.get("permission_confirmed") !== "true") {
+      throw new Error("Confirm that you own this voice or have explicit permission from the speaker before cloning it.");
+    }
+
     const rest = z
       .object({
         name: z.string().trim().min(1).max(100),
