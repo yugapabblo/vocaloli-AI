@@ -116,6 +116,7 @@ export const generateSpeech = createServerFn({ method: "POST" })
     if (typeof audio !== "string" || !audio) throw new Error("No audio was returned.");
     return { audio };
   });
+
 const DEMO_TTS_URL = CREATE_VOICE_URL.replace("/voices/create", "/text-to-speech");
 const demoCache = new Map<string, string>();
 
@@ -145,15 +146,15 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
         target_language_code: data.language_code,
         speaker: data.speaker,
         model: "bulbul:v2",
-        pace: 0.96,
-        pitch: 0,
-        loudness: 1.2,
-        speech_sample_rate: 22050,
-        enable_preprocessing: true,
       }),
     });
 
-    const json = await readJson(res, "Demo voice preview");
+    const rawText = await res.text();
+    if (!res.ok) {
+      throw new Error("Sarvam TTS (" + res.status + "): " + rawText.slice(0, 200));
+    }
+
+    const json = JSON.parse(rawText) as Record<string, unknown>;
     const body = unwrap(json);
     const audios = body["audios"];
     const audio =
@@ -170,4 +171,3 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
     demoCache.set(data.id, audio);
     return { audio };
   });
-
