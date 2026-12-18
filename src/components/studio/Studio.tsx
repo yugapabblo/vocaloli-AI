@@ -309,6 +309,7 @@ export function Studio() {
     setReferenceText("");
     setReferenceAudioUrl("");
     setReferenceError("");
+    setText("");
     setIdentityTestAudio(null);
     setIdentityTestError("");
     setIdentityReviewed(false);
@@ -1237,7 +1238,13 @@ export function Studio() {
                   <div className="inline-flex rounded-xl border border-white/10 bg-black/40 p-1">
                     <button
                       type="button"
-                      onClick={() => setOutputLang("en")}
+                      onClick={() => {
+                        if (outputLang !== "en") {
+                          setOutputLang("en");
+                          setText("");
+                          setGenerateError("");
+                        }
+                      }}
                       disabled={generating}
                       aria-pressed={outputLang === "en"}
                       className={
@@ -1251,7 +1258,13 @@ export function Studio() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setOutputLang("ta")}
+                      onClick={() => {
+                        if (outputLang !== "ta") {
+                          setOutputLang("ta");
+                          setText("");
+                          setGenerateError("");
+                        }
+                      }}
                       disabled={generating}
                       aria-pressed={outputLang === "ta"}
                       className={
@@ -1265,7 +1278,7 @@ export function Studio() {
                     </button>
                   </div>
                   <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                    Keep the speaker's vocal identity while adapting pronunciation and rhythm to the selected language.
+                    Enter text in the selected language. Switching languages clears the text so a script in the previous language is not accidentally sent with the new pronunciation setting.
                   </p>
                 </div>
 
