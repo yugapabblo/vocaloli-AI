@@ -11,7 +11,7 @@ interface DemoVoice {
   subtitle: string;
   langLabel: string;
   langCode: "ta-IN" | "en-IN";
-  speaker: "anushka" | "karun" | "manisha" | "abhilash";
+  speaker: "priya" | "rohan" | "aditya" | "kavya";
   sampleText: string;
   colors: [string, string, string];
   glow: string;
@@ -24,7 +24,7 @@ const DEMO_VOICES: DemoVoice[] = [
     subtitle: "Warm, expressive storytelling in native Tamil",
     langLabel: "தமிழ்",
     langCode: "ta-IN",
-    speaker: "anushka",
+    speaker: "priya",
     sampleText: "வணக்கம்! இது குரல் ஒலி ஏஐ. உங்கள் சொந்த குரலில் எதையும் பேச வைக்கலாம்.",
     colors: ["#fb923c", "#f43f5e", "#7c2d12"],
     glow: "rgba(249, 115, 22, 0.45)",
@@ -35,7 +35,7 @@ const DEMO_VOICES: DemoVoice[] = [
     subtitle: "Natural Indian English AI agent for creators & podcasts",
     langLabel: "EN-IN",
     langCode: "en-IN",
-    speaker: "karun",
+    speaker: "rohan",
     sampleText: "Hey there! Clone your voice in just fifteen seconds and bring any script to life.",
     colors: ["#38bdf8", "#818cf8", "#c084fc"],
     glow: "rgba(99, 102, 241, 0.45)",
@@ -46,7 +46,7 @@ const DEMO_VOICES: DemoVoice[] = [
     subtitle: "Clear, engaging voice for reels, videos & education",
     langLabel: "தமிழ்",
     langCode: "ta-IN",
-    speaker: "abhilash",
+    speaker: "aditya",
     sampleText: "தமிழ் மற்றும் ஆங்கிலத்தில் மிகத் துல்லியமான குரல் பதிவு இப்போது மிக எளிது.",
     colors: ["#34d399", "#06b6d4", "#3b82f6"],
     glow: "rgba(16, 185, 129, 0.4)",
@@ -57,7 +57,7 @@ const DEMO_VOICES: DemoVoice[] = [
     subtitle: "Dynamic vocal depth for dubbing and short-form video",
     langLabel: "EN-IN",
     langCode: "en-IN",
-    speaker: "manisha",
+    speaker: "kavya",
     sampleText: "From dramatic narration to everyday dialogue, every word sounds unmistakably like you.",
     colors: ["#f472b6", "#a855f7", "#3b82f6"],
     glow: "rgba(236, 72, 153, 0.45)",
