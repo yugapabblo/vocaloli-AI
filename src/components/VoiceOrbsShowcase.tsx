@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { base64ToMp3 } from "@/lib/audio";
 import { previewDemoVoice } from "@/lib/sarvam.functions";
 import { InkCymaticOrb } from "./InkCymaticOrb";
 
@@ -84,6 +83,9 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
     setPlayingId(null);
   };
 
@@ -116,15 +118,20 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
             speaker: voice.speaker,
           },
         });
-        const mp3Blob = base64ToMp3(res.audio);
-        url = URL.createObjectURL(mp3Blob);
+        const bin = atob(res.audio);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const wavBlob = new Blob([bytes], { type: "audio/wav" });
+        url = URL.createObjectURL(wavBlob);
         blobCacheRef.current[voice.id] = url;
       }
 
       const audio = new Audio(url);
       audioRef.current = audio;
 
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!audioCtxRef.current) {
         audioCtxRef.current = new AudioCtx();
       }
@@ -145,9 +152,19 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       setLoadingId(null);
       setPlayingId(voice.id);
       await audio.play();
-    } catch {
+    } catch (err) {
+      console.error("Sarvam demo voice failed, using fallback:", err);
       setLoadingId(null);
-      setPlayingId(null);
+      setPlayingId(voice.id);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(voice.sampleText);
+        utter.lang = voice.langCode;
+        utter.onend = () => setPlayingId(null);
+        utter.onerror = () => setPlayingId(null);
+        window.speechSynthesis.speak(utter);
+      } else {
+        window.setTimeout(() => setPlayingId(null), 3000);
+      }
     }
   };
 
