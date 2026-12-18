@@ -44,22 +44,25 @@ export function InkCymaticOrb({
       if (isPlaying && analyser && freqData) {
         analyser.getByteFrequencyData(freqData);
         let sum = 0;
-        for (let i = 0; i < 48; i++) {
-          sum += freqData[i] || 0;
+        for (let i = 0; i < 72; i++) {
+          // Give the speech-presence band a little more influence than deep bass.
+          sum += (freqData[i] || 0) * (i < 28 ? 1.18 : 0.88);
         }
-        rawEnergy = sum / (48 * 255);
+        rawEnergy = Math.min(1, sum / (72 * 255));
 
         let bassSum = 0;
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 14; i++) {
           bassSum += freqData[i] || 0;
         }
-        bassEnergy = bassSum / (10 * 255);
+        bassEnergy = bassSum / (14 * 255);
       } else if (isPlaying) {
         rawEnergy = 0.25 + 0.15 * Math.sin(phase * 3);
         bassEnergy = rawEnergy;
       }
 
-      smoothEnergy += (rawEnergy - smoothEnergy) * 0.22;
+      // Fast attack and gentle release make the orb follow syllables without jitter.
+      const response = rawEnergy > smoothEnergy ? 0.34 : 0.13;
+      smoothEnergy += (rawEnergy - smoothEnergy) * response;
 
       const cx = size / 2;
       const cy = size / 2;
@@ -80,10 +83,10 @@ export function InkCymaticOrb({
       ctx.globalCompositeOperation = "screen";
       for (let i = 0; i < 6; i++) {
         const angle = phase * (i % 2 === 0 ? 0.9 : -0.75) + (i * Math.PI) / 3;
-        const drift = radius * (0.24 + 0.14 * Math.sin(phase * 1.3 + i)) + smoothEnergy * 24;
+        const drift = radius * (0.24 + 0.14 * Math.sin(phase * 1.3 + i)) + smoothEnergy * 34;
         const bx = cx + Math.cos(angle) * drift;
         const by = cy + Math.sin(angle * 1.15) * drift;
-        const blobRadius = radius * (0.58 + 0.12 * Math.cos(phase + i)) + smoothEnergy * 32;
+        const blobRadius = radius * (0.58 + 0.12 * Math.cos(phase + i)) + smoothEnergy * 46;
 
         const grad = ctx.createRadialGradient(bx, by, blobRadius * 0.05, bx, by, blobRadius);
         grad.addColorStop(0, colors[i % colors.length]);
@@ -100,9 +103,9 @@ export function InkCymaticOrb({
       const ringCount = 5;
       for (let r = 1; r <= ringCount; r++) {
         const baseR = (radius / (ringCount + 0.5)) * r;
-        const rippleOffset = Math.sin(phase * 4 - r * 1.4) * (2 + smoothEnergy * 16);
+        const rippleOffset = Math.sin(phase * 4 - r * 1.4) * (2 + smoothEnergy * 23);
         const lobes = 4 + (r % 3) * 2;
-        const waveAmp = 1.2 + (smoothEnergy + bassEnergy) * 11;
+        const waveAmp = 1.8 + (smoothEnergy * 22 + bassEnergy * 10);
 
         ctx.beginPath();
         const steps = 90;
@@ -120,7 +123,7 @@ export function InkCymaticOrb({
         ctx.closePath();
 
         ctx.strokeStyle =
-          "rgba(255, 255, 255, " + (0.08 + smoothEnergy * 0.42).toFixed(3) + ")";
+          "rgba(255, 255, 255, " + (0.10 + smoothEnergy * 0.52).toFixed(3) + ")";
         ctx.lineWidth = 1 + smoothEnergy * 1.8;
         ctx.stroke();
       }
