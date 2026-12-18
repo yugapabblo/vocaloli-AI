@@ -116,3 +116,55 @@ export const generateSpeech = createServerFn({ method: "POST" })
     if (typeof audio !== "string" || !audio) throw new Error("No audio was returned.");
     return { audio };
   });
+const DEMO_TTS_URL = "https://sarvam.ai";
+const demoCache = new Map<string, string>();
+
+export const previewDemoVoice = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        id: z.string().min(1),
+        text: z.string().trim().min(1).max(300),
+        language_code: Lang,
+        speaker: z.enum(["anushka", "karun", "manisha", "abhilash"]),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const cached = demoCache.get(data.id);
+    if (cached) return { audio: cached };
+
+    const res = await fetch(DEMO_TTS_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": apiKey(),
+      },
+      body: JSON.stringify({
+        inputs: [data.text],
+        target_language_code: data.language_code,
+        speaker: data.speaker,
+        model: "bulbul:v2",
+        pace: 0.98,
+        enable_preprocessing: true,
+        audio_format: "mp3",
+      }),
+    });
+
+    const json = await readJson(res, "Demo voice preview");
+    const body = unwrap(json);
+    const audios = body["audios"];
+    const audio =
+      Array.isArray(audios) && typeof audios[0] === "string"
+        ? audios[0]
+        : typeof body["audio"] === "string"
+          ? body["audio"]
+          : undefined;
+
+    if (typeof audio !== "string" || !audio) {
+      throw new Error("No demo audio was returned.");
+    }
+
+    demoCache.set(data.id, audio);
+    return { audio };
+  });
