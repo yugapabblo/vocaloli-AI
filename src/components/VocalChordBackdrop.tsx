@@ -15,22 +15,22 @@ function createThud(context: AudioContext, startAt: number, intensity = 1) {
   const lowPass = context.createBiquadFilter();
 
   oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(132, now);
-  oscillator.frequency.exponentialRampToValueAtTime(52, now + 0.13);
+  oscillator.frequency.setValueAtTime(108, now);
+  oscillator.frequency.exponentialRampToValueAtTime(39, now + 0.17);
 
   lowPass.type = "lowpass";
-  lowPass.frequency.setValueAtTime(260, now);
-  lowPass.Q.value = 0.65;
+  lowPass.frequency.setValueAtTime(210, now);
+  lowPass.Q.value = 0.72;
 
   bodyGain.gain.setValueAtTime(0.0001, now);
-  bodyGain.gain.exponentialRampToValueAtTime(0.19 * intensity, now + 0.008);
-  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+  bodyGain.gain.exponentialRampToValueAtTime(0.27 * intensity, now + 0.009);
+  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.29);
 
   oscillator.connect(lowPass);
   lowPass.connect(bodyGain);
   bodyGain.connect(context.destination);
   oscillator.start(now);
-  oscillator.stop(now + 0.22);
+  oscillator.stop(now + 0.30);
 }
 
 const clamp = (value: number, min: number, max: number) =>
@@ -55,9 +55,8 @@ export function VocalChordBackdrop() {
 
     let width = Math.max(1, window.innerWidth);
     let viewportHeight = Math.max(1, window.innerHeight);
-    let bandHeight = clamp(Math.round(viewportHeight * 0.72), 380, 660);
-    // A modest backing resolution keeps the full-screen effect inexpensive on high-DPI devices.
-    let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.2);
+    let bandHeight = clamp(Math.round(viewportHeight * 0.86), 480, 820);
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.15);
     let barCount = 0;
     let animationFrame = 0;
     let lastFrameTime = 0;
@@ -82,8 +81,8 @@ export function VocalChordBackdrop() {
       animationFrame = 0;
       if (disposed || document.hidden) return;
 
-      // Render at up to 30fps. The effect is dormant between interactions and playback.
-      if (!reducedMotion && timestamp - lastFrameTime < 32) {
+      // Keep the effect fluid while avoiding unnecessary work on inactive screens.
+      if (!reducedMotion && timestamp - lastFrameTime < 16) {
         animationFrame = window.requestAnimationFrame(draw);
         return;
       }
@@ -101,69 +100,72 @@ export function VocalChordBackdrop() {
         return;
       }
 
-      if (auraRef.current) auraRef.current.style.opacity = voiceActive ? "1" : "0.78";
+      if (auraRef.current) auraRef.current.style.opacity = voiceActive ? "1" : "0.9";
 
       const centerY = bandHeight * 0.5;
       const gap = width / barCount;
-      const lineWidth = clamp(gap * 0.43, 5.2, 9.5);
+      const chordWidth = clamp(gap * 0.76, 15, 23);
       const gradient = coreContext.createLinearGradient(0, 0, width, 0);
-      gradient.addColorStop(0, "#6388ff");
-      gradient.addColorStop(0.28, "#818cf8");
-      gradient.addColorStop(0.58, "#a78bfa");
-      gradient.addColorStop(0.82, "#d18bf2");
-      gradient.addColorStop(1, "#8b86ff");
+      gradient.addColorStop(0, "#648cff");
+      gradient.addColorStop(0.22, "#788cff");
+      gradient.addColorStop(0.48, "#a18bff");
+      gradient.addColorStop(0.72, "#d28bff");
+      gradient.addColorStop(0.9, "#a78bfa");
+      gradient.addColorStop(1, "#718cff");
 
       glowContext.clearRect(0, 0, width, bandHeight);
       coreContext.clearRect(0, 0, width, bandHeight);
+
       glowContext.beginPath();
       coreContext.beginPath();
 
       for (let i = 0; i < barCount; i++) {
         const x = (i + 0.5) * gap;
         const normalizedX = x / Math.max(1, width);
-        const phase = now * 0.00325 + i * 0.31;
-        const slowMotion = 0.5 + 0.5 * Math.sin(phase * 0.52 + i * 0.035);
-        const fineMotion = Math.abs(Math.sin(phase * 1.35 + normalizedX * 8));
+        const phase = now * 0.0082 + i * 0.43;
+        const slowMotion = 0.5 + 0.5 * Math.sin(phase * 0.72 + i * 0.075);
+        const fineMotion = Math.abs(Math.sin(phase * 1.65 + normalizedX * 10));
+        const microMotion = Math.abs(Math.sin(phase * 2.35 - i * 0.11));
 
         let pulseEnergy = 0;
         for (const pulse of pulsesRef.current) {
           const progress = reducedMotion
             ? 0.5
             : clamp((now - pulse.startedAt) / pulse.duration, 0, 1);
-          const front = -0.12 + progress * 1.25;
+          const front = -0.16 + progress * 1.32;
           const distance = normalizedX - front;
-          const spread = 0.085;
-          const primaryBeat = Math.exp(-(distance * distance) / (2 * spread * spread));
-          const secondaryDistance = distance + 0.13;
-          const secondaryBeat =
-            0.58 * Math.exp(-(secondaryDistance * secondaryDistance) / (2 * spread * spread));
-          const trailingRipple =
-            distance < 0
-              ? Math.exp(distance * 4.2) * 0.11 * Math.abs(Math.sin(phase * 1.2))
-              : 0;
+          const spread = 0.105;
+          const mainWave = Math.exp(-(distance * distance) / (2 * spread * spread));
+          const echoDistance = distance + 0.17;
+          const echoWave =
+            0.72 * Math.exp(-(echoDistance * echoDistance) / (2 * (spread * 0.82) ** 2));
+          const wake = distance < 0
+            ? Math.exp(distance * 3.6) * 0.18 * Math.abs(Math.sin(phase * 1.4))
+            : 0;
           pulseEnergy = Math.max(
             pulseEnergy,
-            (primaryBeat + secondaryBeat + trailingRipple) * pulse.strength,
+            (mainWave + echoWave + wake) * pulse.strength,
           );
         }
 
-        // A pair of soft peaks travels across the bars like a heartbeat moving through sound.
-        const beatPhase = ((now / 690 - normalizedX * 0.92) % 1 + 1) % 1;
-        const lub = Math.exp(-((beatPhase - 0.13) ** 2) / (2 * 0.055 ** 2));
-        const dub =
-          0.62 * Math.exp(-((beatPhase - 0.29) ** 2) / (2 * 0.075 ** 2));
-        const heartbeat = clamp(lub + dub, 0, 1.2);
+        // A quick paired contraction travels through the full chord field.
+        const beatPhase = ((now / 470 - normalizedX * 1.08) % 1 + 1) % 1;
+        const firstBeat = Math.exp(-((beatPhase - 0.12) ** 2) / (2 * 0.052 ** 2));
+        const secondBeat =
+          0.78 * Math.exp(-((beatPhase - 0.285) ** 2) / (2 * 0.068 ** 2));
+        const heartbeat = clamp(firstBeat + secondBeat, 0, 1.35);
 
         const voiceMotion = voiceActive
-          ? 48 + heartbeat * 178 + slowMotion * 34 + fineMotion * 30
+          ? 92 + heartbeat * 285 + slowMotion * 66 + fineMotion * 52 + microMotion * 28
           : 0;
-        const interactionMotion = pulseEnergy * (42 + 250 * (0.35 + fineMotion * 0.65));
+        const interactionMotion = pulseEnergy * (100 + 340 * (0.35 + fineMotion * 0.65));
         const heightValue = clamp(
-          4 + voiceMotion + interactionMotion,
-          3,
-          bandHeight * 0.84,
+          8 + voiceMotion + interactionMotion,
+          5,
+          bandHeight * 0.94,
         );
-        const centerWobble = Math.sin(phase * 0.34) * (voiceActive ? 5.5 : 2.5);
+        const centerWobble =
+          Math.sin(phase * 0.58 + i * 0.08) * (voiceActive ? 12 : 5);
         const top = centerY + centerWobble - heightValue / 2;
         const bottom = centerY + centerWobble + heightValue / 2;
 
@@ -173,21 +175,34 @@ export function VocalChordBackdrop() {
         coreContext.lineTo(x, bottom);
       }
 
-      // One wide, blurred pass creates the soft luminous projection without per-bar shadows.
+      // Three glow layers: a broad atmospheric bloom, a dense luminous body, and a bright core.
       glowContext.strokeStyle = gradient;
       glowContext.lineCap = "round";
       glowContext.lineJoin = "round";
-      glowContext.lineWidth = clamp(lineWidth * 5.2, 27, 48);
-      glowContext.globalAlpha = voiceActive ? 0.58 : 0.46;
+      glowContext.lineWidth = clamp(chordWidth * 6.2, 96, 142);
+      glowContext.globalAlpha = voiceActive ? 0.24 : 0.20;
+      glowContext.stroke();
+
+      glowContext.lineWidth = clamp(chordWidth * 3.65, 58, 84);
+      glowContext.globalAlpha = voiceActive ? 0.42 : 0.34;
+      glowContext.stroke();
+
+      glowContext.lineWidth = clamp(chordWidth * 1.9, 30, 44);
+      glowContext.globalAlpha = voiceActive ? 0.68 : 0.54;
       glowContext.stroke();
       glowContext.globalAlpha = 1;
 
-      // A restrained crisp core keeps the waveform legible through the glow.
+      // Broad, softly blurred chord bodies rather than thin equalizer strokes.
       coreContext.strokeStyle = gradient;
       coreContext.lineCap = "round";
       coreContext.lineJoin = "round";
-      coreContext.lineWidth = lineWidth;
-      coreContext.globalAlpha = voiceActive ? 0.92 : 0.78;
+      coreContext.lineWidth = chordWidth;
+      coreContext.globalAlpha = voiceActive ? 0.86 : 0.72;
+      coreContext.stroke();
+
+      // Fine luminous centre gives each thick chord a polished, glass-like highlight.
+      coreContext.lineWidth = clamp(chordWidth * 0.28, 3.5, 6);
+      coreContext.globalAlpha = voiceActive ? 0.78 : 0.62;
       coreContext.stroke();
       coreContext.globalAlpha = 1;
 
@@ -210,21 +225,20 @@ export function VocalChordBackdrop() {
     const resize = () => {
       width = Math.max(1, window.innerWidth);
       viewportHeight = Math.max(1, window.innerHeight);
-      bandHeight = clamp(Math.round(viewportHeight * 0.72), 380, 660);
-      pixelRatio = Math.min(window.devicePixelRatio || 1, 1.2);
-      // Fewer, wider bars read as a soft vocal projection and cost less to render.
-      barCount = clamp(Math.ceil(width / 25), 34, 76);
+      bandHeight = clamp(Math.round(viewportHeight * 0.86), 480, 820);
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 1.15);
+      // Fewer, substantially wider columns create the impression of thick vocal structures.
+      barCount = clamp(Math.ceil(width / 34), 30, 64);
       resizeCanvas(glowCanvas, glowContext);
       resizeCanvas(coreCanvas, coreContext);
       requestDraw();
     };
 
     const addPulse = (strength = 1) => {
-      // Respect reduced-motion preferences: keep the tactile click, skip the travelling animation.
       if (reducedMotion) return;
       pulsesRef.current.push({
         startedAt: performance.now(),
-        duration: 980,
+        duration: 820,
         strength,
       });
       if (pulsesRef.current.length > 3) pulsesRef.current.shift();
@@ -252,11 +266,10 @@ export function VocalChordBackdrop() {
           void audioContext.resume().catch(() => {});
         }
         const hitTime = audioContext.currentTime + 0.012;
-        // A paired, stronger low-frequency knock gives the click a heartbeat-like double impact.
         createThud(audioContext, hitTime, 1);
-        createThud(audioContext, hitTime + 0.105, 0.78);
+        createThud(audioContext, hitTime + 0.092, 0.92);
       } catch {
-        // Audio feedback is an enhancement; it must never block a button action.
+        // Audio feedback must never block the actual button action.
       }
     };
 
@@ -270,7 +283,7 @@ export function VocalChordBackdrop() {
       if (!control || control.getAttribute("aria-disabled") === "true") return;
       if ("disabled" in control && Boolean((control as HTMLButtonElement).disabled)) return;
 
-      addPulse(1);
+      addPulse(1.18);
       playButtonThud();
     };
 
@@ -280,7 +293,7 @@ export function VocalChordBackdrop() {
       voiceActiveRef.current = active;
       if (active && !wasActive) {
         if (reducedMotion) requestDraw();
-        else addPulse(0.9);
+        else addPulse(1.08);
       } else {
         requestDraw();
       }
@@ -333,24 +346,24 @@ export function VocalChordBackdrop() {
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
       <div className="absolute inset-0 bg-[#080810]" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_16%_18%,rgba(65,105,230,0.16),transparent_43%),radial-gradient(ellipse_at_82%_32%,rgba(139,92,246,0.18),transparent_48%),radial-gradient(ellipse_at_52%_100%,rgba(112,54,170,0.12),transparent_48%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_16%_18%,rgba(65,105,230,0.19),transparent_43%),radial-gradient(ellipse_at_82%_32%,rgba(139,92,246,0.23),transparent_48%),radial-gradient(ellipse_at_52%_100%,rgba(112,54,170,0.16),transparent_48%)]" />
       <div
         ref={auraRef}
-        className="absolute left-[-18%] top-1/2 h-[min(72vh,660px)] min-h-[380px] w-[136%] -translate-y-1/2 rounded-[50%] bg-[radial-gradient(ellipse_at_center,rgba(130,105,255,0.25)_0%,rgba(81,107,220,0.11)_38%,rgba(208,125,241,0.07)_58%,transparent_76%)] opacity-0 blur-[72px] transition-opacity duration-500"
+        className="absolute left-[-22%] top-1/2 h-[min(86vh,820px)] min-h-[480px] w-[144%] -translate-y-1/2 rounded-[50%] bg-[radial-gradient(ellipse_at_center,rgba(142,116,255,0.34)_0%,rgba(92,112,238,0.17)_36%,rgba(208,125,241,0.12)_58%,transparent_76%)] opacity-0 blur-[92px] transition-opacity duration-300"
       />
       <canvas
         ref={glowCanvasRef}
-        className="absolute left-0 top-1/2 w-full -translate-y-1/2 opacity-85 blur-[27px]"
+        className="absolute left-0 top-1/2 w-full -translate-y-1/2 opacity-100 blur-[34px]"
       />
       <canvas
         ref={coreCanvasRef}
-        className="absolute left-0 top-1/2 w-full -translate-y-1/2 opacity-90 blur-[2px]"
+        className="absolute left-0 top-1/2 w-full -translate-y-1/2 opacity-95 blur-[3px]"
       />
       <div
         className="absolute inset-0 opacity-[0.045] mix-blend-soft-light"
         style={{ backgroundImage: grainImage, backgroundSize: "180px 180px" }}
       />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(5,5,12,0.46)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(5,5,12,0.42)_100%)]" />
     </div>
   );
 }
