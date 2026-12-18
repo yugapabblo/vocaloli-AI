@@ -153,18 +153,9 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
       setPlayingId(voice.id);
       await audio.play();
     } catch (err) {
-      console.error("Sarvam demo voice failed, using fallback:", err);
+      console.error("Sarvam demo voice failed:", err);
       setLoadingId(null);
-      setPlayingId(voice.id);
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        const utter = new SpeechSynthesisUtterance(voice.sampleText);
-        utter.lang = voice.langCode;
-        utter.onend = () => setPlayingId(null);
-        utter.onerror = () => setPlayingId(null);
-        window.speechSynthesis.speak(utter);
-      } else {
-        window.setTimeout(() => setPlayingId(null), 3000);
-      }
+      setPlayingId(null);
     }
   };
 
