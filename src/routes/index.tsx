@@ -48,7 +48,7 @@ function Index() {
     document.getElementById("showcase")?.scrollIntoView({ behavior: "smooth" });
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-background text-foreground">
+    <div className="relative min-h-screen overflow-x-clip bg-transparent text-foreground">
       {/* Ambient Radial Spotlight & Subtle Engineering Grid */}
       <div className="pointer-events-none absolute inset-0 bg-glow-field opacity-90" />
       <div
