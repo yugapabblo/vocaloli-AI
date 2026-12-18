@@ -127,7 +127,7 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
         id: z.string().min(1),
         text: z.string().trim().min(1).max(300),
         language_code: Lang,
-        speaker: z.enum(["anushka", "karun", "manisha", "abhilash"]),
+        speaker: z.string().min(1),
       })
       .parse(d),
   )
@@ -145,7 +145,7 @@ export const previewDemoVoice = createServerFn({ method: "POST" })
         inputs: [data.text],
         target_language_code: data.language_code,
         speaker: data.speaker,
-        model: "bulbul:v2",
+        model: "bulbul:v3",
       }),
     });
 
