@@ -7,6 +7,19 @@ interface Pulse {
 }
 
 type VoiceStateEvent = CustomEvent<{ active: boolean }>;
+type VoicePaletteEvent = CustomEvent<{ colors: [string, string, string] }>;
+
+function colorWithAlpha(hex: string, alpha: number) {
+  const value = hex.replace("#", "");
+  const parsed = Number.parseInt(value, 16);
+  if (!/^[\da-f]{6}$/i.test(value) || !Number.isFinite(parsed)) {
+    return `rgba(129, 140, 248, ${alpha})`;
+  }
+  const red = (parsed >> 16) & 255;
+  const green = (parsed >> 8) & 255;
+  const blue = parsed & 255;
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
 
 function createThud(context: AudioContext, startAt: number, intensity = 1) {
   const now = startAt;
@@ -105,6 +118,7 @@ export function VocalChordBackdrop() {
   const pulsesRef = useRef<Pulse[]>([]);
   const voiceActiveRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const paletteRef = useRef<[string, string, string]>(["#38bdf8", "#818cf8", "#c084fc"]);
   const lastButtonSoundRef = useRef(0);
 
   useEffect(() => {
@@ -182,41 +196,43 @@ export function VocalChordBackdrop() {
     };
 
     const makeGradient = () => {
+      const [first, middle, last] = paletteRef.current;
       const gradient = ctx.createLinearGradient(0, height * 0.3, width, height * 0.72);
-      gradient.addColorStop(0, "#579eff");
-      gradient.addColorStop(0.22, "#6eb6ff");
-      gradient.addColorStop(0.48, "#a28cff");
-      gradient.addColorStop(0.73, "#d18bff");
-      gradient.addColorStop(0.9, "#f09acb");
-      gradient.addColorStop(1, "#77a9ff");
+      gradient.addColorStop(0, first);
+      gradient.addColorStop(0.27, middle);
+      gradient.addColorStop(0.56, last);
+      gradient.addColorStop(0.79, middle);
+      gradient.addColorStop(1, first);
       return gradient;
     };
 
     const drawBackgroundHaze = (seconds: number, intensity: number) => {
+      const [first, middle, last] = paletteRef.current;
       ctx.save();
       ctx.globalCompositeOperation = "screen";
 
       const hazeX1 = width * (0.31 + Math.sin(seconds * 0.075) * 0.055);
       const hazeY1 = height * (0.49 + Math.cos(seconds * 0.09) * 0.045);
       const haze1 = ctx.createRadialGradient(hazeX1, hazeY1, 0, hazeX1, hazeY1, Math.max(width, height) * 0.48);
-      haze1.addColorStop(0, `rgba(59, 105, 230, ${0.075 + intensity * 0.055})`);
-      haze1.addColorStop(0.5, "rgba(83, 69, 190, 0.035)");
-      haze1.addColorStop(1, "rgba(30, 35, 90, 0)");
+      haze1.addColorStop(0, colorWithAlpha(first, 0.11 + intensity * 0.075));
+      haze1.addColorStop(0.5, colorWithAlpha(middle, 0.045));
+      haze1.addColorStop(1, colorWithAlpha(first, 0));
       ctx.fillStyle = haze1;
       ctx.fillRect(0, 0, width, height);
 
       const hazeX2 = width * (0.72 + Math.cos(seconds * 0.062) * 0.06);
       const hazeY2 = height * (0.55 + Math.sin(seconds * 0.082) * 0.055);
       const haze2 = ctx.createRadialGradient(hazeX2, hazeY2, 0, hazeX2, hazeY2, Math.max(width, height) * 0.4);
-      haze2.addColorStop(0, `rgba(154, 73, 208, ${0.064 + intensity * 0.06})`);
-      haze2.addColorStop(0.52, "rgba(102, 65, 170, 0.025)");
-      haze2.addColorStop(1, "rgba(20, 12, 45, 0)");
+      haze2.addColorStop(0, colorWithAlpha(last, 0.10 + intensity * 0.075));
+      haze2.addColorStop(0.52, colorWithAlpha(middle, 0.035));
+      haze2.addColorStop(1, colorWithAlpha(last, 0));
       ctx.fillStyle = haze2;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     };
 
     const drawDust = (seconds: number, intensity: number) => {
+      const dustColor = paletteRef.current[1];
       ctx.save();
       ctx.globalCompositeOperation = "screen";
       for (const particle of dust) {
@@ -225,7 +241,7 @@ export function VocalChordBackdrop() {
         const twinkle = 0.5 + 0.5 * Math.sin(seconds * 0.72 + particle.phase);
         const alpha = (0.035 + twinkle * 0.065 + intensity * 0.045) * (0.5 + particle.radius * 0.25);
         ctx.beginPath();
-        ctx.fillStyle = `rgba(168, 184, 255, ${alpha})`;
+        ctx.fillStyle = colorWithAlpha(dustColor, alpha);
         ctx.arc(x, y, particle.radius, 0, Math.PI * 2);
         ctx.fill();
       }
@@ -271,10 +287,11 @@ export function VocalChordBackdrop() {
         ctx.lineTo(point.x, point.y + halfWidth + offset);
       }
       ctx.closePath();
+      const [first, middle, last] = paletteRef.current;
       const fillGradient = ctx.createLinearGradient(0, height * 0.3, 0, height * 0.72);
-      fillGradient.addColorStop(0, "rgba(84, 155, 255, 0.025)");
-      fillGradient.addColorStop(0.48, isMain ? "rgba(161, 126, 255, 0.13)" : "rgba(130, 113, 255, 0.045)");
-      fillGradient.addColorStop(1, "rgba(228, 133, 244, 0.018)");
+      fillGradient.addColorStop(0, colorWithAlpha(first, isMain ? 0.055 : 0.025));
+      fillGradient.addColorStop(0.48, colorWithAlpha(middle, isMain ? 0.19 : 0.065));
+      fillGradient.addColorStop(1, colorWithAlpha(last, isMain ? 0.045 : 0.022));
       ctx.fillStyle = fillGradient;
       ctx.globalAlpha = isMain ? 0.94 : 0.72;
       ctx.fill();
@@ -288,10 +305,10 @@ export function VocalChordBackdrop() {
       ctx.strokeStyle = gradient;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.shadowColor = isMain ? "#9b7cff" : "#668bff";
-      ctx.shadowBlur = isMain ? 36 + intensity * 15 : 21;
-      ctx.lineWidth = isMain ? 38 + intensity * 12 : 18;
-      ctx.globalAlpha = isMain ? 0.17 + intensity * 0.07 : 0.055;
+      ctx.shadowColor = isMain ? middle : first;
+      ctx.shadowBlur = isMain ? 54 + intensity * 20 : 30;
+      ctx.lineWidth = isMain ? 44 + intensity * 14 : 22;
+      ctx.globalAlpha = isMain ? 0.29 + intensity * 0.09 : 0.095;
       ctx.stroke();
       ctx.shadowBlur = 0;
 
@@ -433,6 +450,19 @@ export function VocalChordBackdrop() {
       else requestDraw();
     };
 
+    const handleVoicePalette = (event: Event) => {
+      const colors = (event as VoicePaletteEvent).detail?.colors;
+      if (
+        !Array.isArray(colors) ||
+        colors.length !== 3 ||
+        !colors.every((color) => typeof color === "string" && /^#[\da-f]{6}$/i.test(color))
+      ) {
+        return;
+      }
+      paletteRef.current = [colors[0], colors[1], colors[2]];
+      requestDraw();
+    };
+
     const handleMotionPreference = (event: MediaQueryListEvent) => {
       reducedMotion = event.matches;
       requestDraw();
@@ -453,6 +483,7 @@ export function VocalChordBackdrop() {
     document.addEventListener("click", handleDocumentClick, true);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("vocal-oli:voice-state", handleVoiceState);
+    window.addEventListener("vocal-oli:voice-palette", handleVoicePalette);
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     motionQuery.addEventListener?.("change", handleMotionPreference);
 
@@ -463,6 +494,7 @@ export function VocalChordBackdrop() {
       document.removeEventListener("click", handleDocumentClick, true);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("vocal-oli:voice-state", handleVoiceState);
+      window.removeEventListener("vocal-oli:voice-palette", handleVoicePalette);
       motionQuery.removeEventListener?.("change", handleMotionPreference);
       if (audioContextRef.current && audioContextRef.current.state !== "closed") {
         void audioContextRef.current.close().catch(() => {});
