@@ -218,7 +218,15 @@ export function Recorder({
           data-testid="upload-input"
           onChange={(event) => {
             const file = event.target.files?.[0];
-            if (file) onAudio(file);
+            if (file) {
+              setError("");
+              if (file.size > 50 * 1024 * 1024) {
+                onAudio(null);
+                setError("Please choose an audio file smaller than 50 MB.");
+              } else {
+                onAudio(file);
+              }
+            }
             event.currentTarget.value = "";
           }}
         />
