@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { setVoicePalette, setVoicePlayback } from "@/lib/vocal-effects";
+import { getDemoAudio } from "@/lib/demo-audio.functions";
 import { InkCymaticOrb } from "./InkCymaticOrb";
 
 interface DemoVoice {
@@ -79,6 +81,46 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const audioGraphRef = useRef<PlaybackGraph | null>(null);
   const audioElementsRef = useRef<Record<string, HTMLAudioElement>>({});
   const audioGraphsRef = useRef<Record<string, PlaybackGraph>>({});
+  const audioPromisesRef = useRef<Record<string, Promise<HTMLAudioElement>>>({});
+  const audioObjectUrlsRef = useRef<string[]>([]);
+  const loadDemoAudio = useServerFn(getDemoAudio);
+
+  // Download each fixed clip through the same-origin server function, then
+  // keep its Blob URL and audio element for instant repeat playback.
+  const getAudioElement = (voice: DemoVoice): Promise<HTMLAudioElement> => {
+    const existing = audioElementsRef.current[voice.id];
+    if (existing) return Promise.resolve(existing);
+
+    const pending = audioPromisesRef.current[voice.id];
+    if (pending) return pending;
+
+    const request = loadDemoAudio({ data: { id: voice.id as "tamil-story" | "english-conv" | "tamil-podcast" | "english-dramatic" } })
+      .then((result) => {
+        const binary = atob(result.audio);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+
+        const objectUrl = URL.createObjectURL(
+          new Blob([bytes], { type: result.mimeType }),
+        );
+        audioObjectUrlsRef.current.push(objectUrl);
+
+        const audio = new Audio();
+        audio.preload = "auto";
+        audio.src = objectUrl;
+        audio.load();
+        audioElementsRef.current[voice.id] = audio;
+        return audio;
+      })
+      .finally(() => {
+        delete audioPromisesRef.current[voice.id];
+      });
+
+    audioPromisesRef.current[voice.id] = request;
+    return request;
+  };
 
   // Keep per-voice MediaElementAudioSourceNodes alive. Browsers only allow
   // createMediaElementSource() once for each audio element.
@@ -102,21 +144,13 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   };
 
   useEffect(() => {
-    // Load the fixed recordings immediately. They are reused by the player,
-    // so there is no per-click synthesis request or new audio download.
-    const preloaders = DEMO_VOICES.map((voice) => {
-      const audio = new Audio();
-      audio.crossOrigin = "anonymous";
-      audio.preload = "auto";
-      audio.src = voice.audioUrl;
-      audio.load();
-      audioElementsRef.current[voice.id] = audio;
-      return audio;
-    });
+    // Load all four small fixed recordings ahead of interaction. The server
+    // caches each file and the browser keeps its local Blob URL for this visit.
+    void Promise.allSettled(DEMO_VOICES.map((voice) => getAudioElement(voice)));
 
     return () => {
       stopPlayback();
-      preloaders.forEach((audio) => {
+      Object.values(audioElementsRef.current).forEach((audio) => {
         audio.pause();
         audio.removeAttribute("src");
         audio.load();
@@ -133,6 +167,10 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
         }
       });
       audioGraphsRef.current = {};
+
+      audioObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      audioObjectUrlsRef.current = [];
+      audioPromisesRef.current = {};
 
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
@@ -151,9 +189,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
     setDemoError("");
 
     try {
-      const audio = audioElementsRef.current[voice.id];
-      if (!audio) throw new Error("The voice recording has not loaded yet.");
-
+      const audio = await getAudioElement(voice);
       audio.currentTime = 0;
       audioRef.current = audio;
 
