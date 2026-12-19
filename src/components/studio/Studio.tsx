@@ -20,19 +20,22 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
-import { base64ToMp3, enhanceGeneratedVoice, toWav, type VoiceSampleReport } from "@/lib/audio";
-import { createVoice, deleteVoice, generateSpeech, getVoiceDetails } from "@/lib/sarvam.functions";
+import { base64ToWav, enhanceGeneratedVoice, toWav, type VoiceSampleReport } from "@/lib/audio";
+import { createVoice, deleteVoice, generateSpeech, getVoiceDetails, rewriteScript } from "@/lib/sarvam.functions";
 import { supabase, type SavedVoice } from "@/lib/supabase";
 import { AuthCard } from "./AuthCard";
 import { Recorder } from "./Recorder";
 import { WavePlayer } from "./WavePlayer";
-import { makeTamilConversational, SCRIPTS, type Lang } from "./scripts";
+import { SCRIPTS, type Lang } from "./scripts";
 
 const SARVAM_LANG: Record<Lang, "en-IN" | "ta-IN"> = {
   en: "en-IN",
   ta: "ta-IN",
 };
 const MAX_TEXT = 1000;
+type CloneStyle = "conversational" | "audiobooks" | "entertainment" | "sales";
+type DeliveryStyle = "natural" | "storytelling" | "warm" | "energetic" | "calm";
+type TamilRegister = "neutral" | "chennai";
 
 function StepHeader({
   n,
@@ -102,6 +105,7 @@ export function Studio() {
 
   const [name, setName] = useState("");
   const [lang, setLang] = useState<Lang>("en");
+  const [cloneStyle, setCloneStyle] = useState<CloneStyle>("conversational");
   const [outputLang, setOutputLang] = useState<Lang>("en");
   const [scriptIdx, setScriptIdx] = useState(0);
   const [sample, setSample] = useState<Blob | null>(null);
@@ -111,6 +115,12 @@ export function Studio() {
   const [voiceId, setVoiceId] = useState("");
   const [text, setText] = useState("");
   const [speed, setSpeed] = useState(1);
+  const [deliveryStyle, setDeliveryStyle] = useState<DeliveryStyle>("natural");
+  const [tamilRegister, setTamilRegister] = useState<TamilRegister>("neutral");
+  const [rewritePreview, setRewritePreview] = useState<string | null>(null);
+  const [rewriting, setRewriting] = useState(false);
+  const [rewriteError, setRewriteError] = useState("");
+  const [studioMaster, setStudioMaster] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [output, setOutput] = useState<Blob | null>(null);
   const [cloneError, setCloneError] = useState("");
@@ -132,6 +142,7 @@ export function Studio() {
   const runGenerateSpeech = useServerFn(generateSpeech);
   const runGetVoiceDetails = useServerFn(getVoiceDetails);
   const runDeleteVoice = useServerFn(deleteVoice);
+  const runRewriteScript = useServerFn(rewriteScript);
 
   // These refs prevent work started under one login from updating another login's UI.
   const activeUserIdRef = useRef<string | null>(null);
@@ -140,6 +151,7 @@ export function Studio() {
   const previousUserIdRef = useRef<string | null | undefined>(undefined);
   const voiceDetailsRequestRef = useRef(0);
   const identityTestRequestRef = useRef(0);
+  const rewriteRequestRef = useRef(0);
   const currentUserId = user?.id ?? null;
 
   useEffect(() => {
@@ -193,6 +205,7 @@ export function Studio() {
 
     setName("");
     setLang("en");
+    setCloneStyle("conversational");
     setOutputLang("en");
     setScriptIdx(0);
     setSample(null);
@@ -202,6 +215,12 @@ export function Studio() {
     setVoiceId("");
     setText("");
     setSpeed(1);
+    setDeliveryStyle("natural");
+    setTamilRegister("neutral");
+    setRewritePreview(null);
+    setRewriting(false);
+    setRewriteError("");
+    setStudioMaster(false);
     setGenerating(false);
     setOutput(null);
     setCloneError("");
@@ -221,6 +240,7 @@ export function Studio() {
     setIdentityReviewed(false);
     voiceDetailsRequestRef.current += 1;
     identityTestRequestRef.current += 1;
+    rewriteRequestRef.current += 1;
   }, [currentUserId]);
 
   // Load the current user's vault and ignore responses from obsolete requests.
@@ -449,7 +469,10 @@ export function Studio() {
     cloneRequestRef.current += 1;
     generateRequestRef.current += 1;
     setLang(nextLang);
+    setCloneStyle("conversational");
     setOutputLang(nextLang);
+    setRewritePreview(null);
+    setRewriteError("");
     setScriptIdx(0);
     setSample(null);
     setConsent(false);
@@ -492,6 +515,7 @@ export function Studio() {
       form.append("file", new File([wav], "reference.wav", { type: "audio/wav" }));
       form.append("name", nameToSave);
       form.append("language", SARVAM_LANG[languageToSave]);
+      form.append("style", cloneStyle);
       form.append("permission_confirmed", "true");
 
       // The server creates the provider voice and persists ownership in one operation.
@@ -566,7 +590,7 @@ export function Studio() {
       });
       if (!isCurrentRequest()) return;
       if (!result?.audio) throw new Error("The voice identity test returned no audio.");
-      setIdentityTestAudio(base64ToMp3(result.audio));
+      setIdentityTestAudio(base64ToWav(result.audio));
     } catch (testError) {
       if (isCurrentRequest()) {
         setIdentityTestError(messageFrom(testError, "Could not generate the identity test. Please try again."));
@@ -576,11 +600,56 @@ export function Studio() {
     }
   };
 
+  const polishScript = async () => {
+    const sourceText = text.trim();
+    const languageToUse = outputLang;
+    const ownerId = user.id;
+    if (!sourceText || rewriting) return;
+
+    const requestId = ++rewriteRequestRef.current;
+    setRewriting(true);
+    setRewriteError("");
+    setRewritePreview(null);
+
+    try {
+      const result = await runRewriteScript({
+        data: {
+          text: sourceText,
+          language_code: SARVAM_LANG[languageToUse],
+          delivery_style: deliveryStyle,
+          tamil_register: languageToUse === "ta" ? tamilRegister : "neutral",
+        },
+      });
+
+      if (
+        activeUserIdRef.current !== ownerId ||
+        rewriteRequestRef.current !== requestId
+      ) return;
+      if (!result?.text?.trim()) throw new Error("The AI returned an empty rewrite.");
+      setRewritePreview(result.text);
+    } catch (rewriteFailure) {
+      if (
+        activeUserIdRef.current === ownerId &&
+        rewriteRequestRef.current === requestId
+      ) {
+        setRewriteError(
+          messageFrom(rewriteFailure, "Could not polish this script. Please try again."),
+        );
+      }
+    } finally {
+      if (
+        activeUserIdRef.current === ownerId &&
+        rewriteRequestRef.current === requestId
+      ) setRewriting(false);
+    }
+  };
+
   const generate = async () => {
     const textToGenerate = text.trim();
     const voiceIdToUse = voiceId;
     const languageToUse = outputLang;
     const paceToUse = speed;
+    const studioMasterToUse = studioMaster;
     const ownerId = user.id;
 
     if (!voiceIdToUse || !textToGenerate || generating) return;
@@ -608,7 +677,12 @@ export function Studio() {
         throw new Error("The speech service returned an empty audio response.");
       }
 
-      setOutput(await enhanceGeneratedVoice(base64ToMp3(result.audio)));
+      const generatedAudio = base64ToWav(result.audio);
+      setOutput(
+        studioMasterToUse
+          ? await enhanceGeneratedVoice(generatedAudio)
+          : generatedAudio,
+      );
     } catch (generationError) {
       if (isCurrentRequest()) {
         setGenerateError(
@@ -857,6 +931,27 @@ export function Studio() {
                 </div>
               </div>
             </div>
+
+            <div className="mt-5 space-y-2">
+              <Label htmlFor="clone-style" className="text-xs uppercase tracking-wider text-muted-foreground">
+                Voice use style
+              </Label>
+              <select
+                id="clone-style"
+                value={cloneStyle}
+                disabled={cloned || cloning}
+                onChange={(event) => setCloneStyle(event.target.value as CloneStyle)}
+                className="h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-foreground outline-none transition focus:border-primary disabled:opacity-60"
+              >
+                <option value="conversational">Conversational · Everyday speech</option>
+                <option value="audiobooks">Audiobooks · Long-form narration</option>
+                <option value="entertainment">Entertainment · Expressive content</option>
+                <option value="sales">Sales · Promotional delivery</option>
+              </select>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                This selects Sarvam’s documented voice-creation style. It guides the clone’s use case; it does not train a separate custom model.
+              </p>
+            </div>
           </section>
 
           {/* Step 1 continues: reference recording */}
@@ -976,7 +1071,7 @@ export function Studio() {
                 className="mt-0.5"
               />
               <Label htmlFor="voice-consent" className="cursor-pointer text-muted-foreground">
-                I confirm I have permission to clone this voice.
+                I own this voice or have the speaker’s explicit permission to clone and use it. I will not use the result to impersonate or mislead anyone.
               </Label>
             </div>
 
@@ -1223,30 +1318,112 @@ export function Studio() {
                     value={text}
                     onChange={(event) => {
                       setText(event.target.value);
+                      setRewritePreview(null);
+                      setRewriteError("");
+                      rewriteRequestRef.current += 1;
                       setOutput(null);
                       setGenerateError("");
                     }}
                   />
-                  {outputLang === "ta" && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs text-muted-foreground">
-                        Want a more casual spoken-Tamil delivery?
-                      </p>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={generating || !text.trim()}
-                        onClick={() => {
-                          setText((current) => makeTamilConversational(current));
-                          setOutput(null);
-                          setGenerateError("");
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="delivery-style" className="text-xs uppercase tracking-wider text-muted-foreground">
+                        Narration direction
+                      </Label>
+                      <select
+                        id="delivery-style"
+                        value={deliveryStyle}
+                        disabled={generating || rewriting}
+                        onChange={(event) => {
+                          setDeliveryStyle(event.target.value as DeliveryStyle);
+                          setRewritePreview(null);
                         }}
-                        className="rounded-lg"
+                        className="h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-foreground outline-none focus:border-primary disabled:opacity-60"
                       >
-                        <Sparkles className="mr-2 size-3.5" />
-                        Make conversational Tamil
-                      </Button>
+                        <option value="natural">Natural</option>
+                        <option value="storytelling">Storytelling</option>
+                        <option value="warm">Warm &amp; reassuring</option>
+                        <option value="energetic">Energetic</option>
+                        <option value="calm">Calm &amp; measured</option>
+                      </select>
+                    </div>
+                    {outputLang === "ta" && (
+                      <div className="space-y-2">
+                        <Label htmlFor="tamil-register" className="text-xs uppercase tracking-wider text-muted-foreground">
+                          Spoken Tamil register
+                        </Label>
+                        <select
+                          id="tamil-register"
+                          value={tamilRegister}
+                          disabled={generating || rewriting}
+                          onChange={(event) => {
+                            setTamilRegister(event.target.value as TamilRegister);
+                            setRewritePreview(null);
+                          }}
+                          className="h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-foreground outline-none focus:border-primary disabled:opacity-60"
+                        >
+                          <option value="neutral">Natural, widely understood</option>
+                          <option value="chennai">Chennai conversational</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="max-w-lg text-xs leading-relaxed text-muted-foreground">
+                      AI Script Polish improves natural phrasing and punctuation. It guides delivery; the voice model still determines the final emotion and prosody.
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={generating || rewriting || !text.trim()}
+                      onClick={() => void polishScript()}
+                      className="rounded-lg"
+                    >
+                      {rewriting ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : <Sparkles className="mr-2 size-3.5" />}
+                      {rewriting ? "Polishing script..." : "AI Script Polish"}
+                    </Button>
+                  </div>
+                  {rewriteError && (
+                    <p className="text-sm text-destructive" role="alert">{rewriteError}</p>
+                  )}
+                  {rewritePreview !== null && (
+                    <div className="space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">AI rewrite preview</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Review and edit the result before applying it to your script.
+                        </p>
+                      </div>
+                      <Textarea
+                        aria-label="AI rewrite preview"
+                        rows={4}
+                        maxLength={MAX_TEXT}
+                        value={rewritePreview}
+                        disabled={generating}
+                        onChange={(event) => setRewritePreview(event.target.value)}
+                        className={"rounded-xl border-white/10 bg-black/40 p-3 text-base " + (outputLang === "ta" ? "font-tamil" : "")}
+                      />
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button type="button" size="sm" variant="outline" disabled={generating} onClick={() => setRewritePreview(null)}>
+                          Discard
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!rewritePreview.trim() || generating}
+                          onClick={() => {
+                            setText(rewritePreview);
+                            setRewritePreview(null);
+                            setOutput(null);
+                            setGenerateError("");
+                            setRewriteError("");
+                            rewriteRequestRef.current += 1;
+                          }}
+                        >
+                          Apply rewrite
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1328,9 +1505,31 @@ export function Studio() {
                   />
                 </div>
 
-                <p className="text-xs text-muted-foreground">
-                  Speech is generated using this saved custom voice ID. Keep the pace near 1.0× when preserving the reference performance is your priority.
-                </p>
+                  <div className="space-y-2 rounded-2xl border border-white/5 bg-black/30 p-5">
+                    <Label htmlFor="audio-mastering" className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Audio rendering
+                    </Label>
+                    <select
+                      id="audio-mastering"
+                      value={studioMaster ? "master" : "faithful"}
+                      disabled={generating}
+                      onChange={(event) => {
+                        setStudioMaster(event.target.value === "master");
+                        setOutput(null);
+                      }}
+                      className="h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-foreground outline-none focus:border-primary disabled:opacity-60"
+                    >
+                      <option value="faithful">Original model output · Maximum voice fidelity</option>
+                      <option value="master">Studio Master · Gentle EQ, compression and peak control</option>
+                    </select>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Original model output is the default and preserves the generated voice as-is. Studio Master is optional post-processing and may subtly change the speaker’s timbre.
+                    </p>
+                  </div>
+
+                  <p className="text-xs text-muted-foreground">
+                    Speech is generated from your saved voice profile. Keep the pace near 1.0× when matching the reference performance is your priority.
+                  </p>
 
                 <Button
                   variant="glow"
@@ -1354,11 +1553,16 @@ export function Studio() {
                 )}
 
                 {output && (
-                  <WavePlayer
-                    blob={output}
-                    filename={(name.trim() || "vocal-oli") + "-speech.mp3"}
-                    generatedScriptOutput
-                  />
+                  <>
+                    <WavePlayer
+                      blob={output}
+                      filename={(name.trim() || "vocal-oli") + "-speech.wav"}
+                      generatedScriptOutput
+                    />
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      AI-generated speech. Make its synthetic origin clear when sharing it with others.
+                    </p>
+                  </>
                 )}
               </div>
             ) : (
