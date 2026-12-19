@@ -1378,7 +1378,7 @@ export function Studio() {
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="max-w-lg text-xs leading-relaxed text-muted-foreground">
-                      AI Script Polish improves natural phrasing and punctuation. It guides delivery; the voice model still determines the final emotion and prosody.
+                      AI Script Polish improves natural phrasing and punctuation. It guides delivery; the voice model still determines the final emotion and prosody. Your script is sent to Sarvam for processing and may use API credits.
                     </p>
                     <Button
                       type="button"
