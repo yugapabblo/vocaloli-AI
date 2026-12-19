@@ -1,0 +1,302 @@
+import { assessReferenceAudio, type ReferenceAudioReport } from "@/lib/reference-audio-quality";
+import { crossfadePcmChunks, normalizePcmAudio } from "@/lib/audio-dsp";
+
+/** Encode mono Float32 samples to a 16-bit PCM WAV blob. */
+export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const write = (o: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i));
+  };
+  write(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i] ?? 0));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([view], { type: "audio/wav" });
+}
+
+/** Mock TTS: builds a speech-like hum whose length follows the text and speed. */
+export function synthesizeMock(text: string, speed: number, stability: number) {
+  const sampleRate = 22050;
+  const syllables = Math.max(4, Math.round(text.trim().length / 2.5));
+  const sylDur = 0.18 / speed;
+  const total = Math.min(30, syllables * sylDur + 0.4);
+  const n = Math.floor(total * sampleRate);
+  const out = new Float32Array(n);
+  let seed = text.length * 9301 + 49297;
+  const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const jitter = 1 - stability;
+  let phase = 0;
+  for (let s = 0; s < syllables; s++) {
+    const start = Math.floor((0.2 + s * sylDur) * sampleRate);
+    const len = Math.floor(sylDur * sampleRate * 0.85);
+    const pitch = 140 + rand() * 60 * (0.4 + jitter);
+    const gap = rand() < 0.12;
+    for (let i = 0; i < len && start + i < n; i++) {
+      if (gap) break;
+      const t = i / len;
+      const env = Math.sin(Math.PI * t) ** 1.5;
+      const f = pitch * (1 + 0.05 * Math.sin(t * 6) + jitter * 0.03 * (rand() - 0.5));
+      phase += (2 * Math.PI * f) / sampleRate;
+      const v =
+        Math.sin(phase) * 0.5 + Math.sin(phase * 2) * 0.25 + Math.sin(phase * 3) * 0.12 + (rand() - 0.5) * 0.04;
+      out[start + i] = v * env * 0.5;
+    }
+  }
+  return encodeWav(out, sampleRate);
+}
+
+/** Reduce a decoded audio blob to N normalized peak bars. */
+export async function getPeaks(blob: Blob, bars = 80): Promise<number[]> {
+  const Ctx = window.AudioContext;
+  const ctx = new Ctx();
+  try {
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const data = buf.getChannelData(0);
+    const step = Math.max(1, Math.floor(data.length / bars));
+    const peaks: number[] = [];
+    for (let b = 0; b < bars; b++) {
+      let max = 0;
+      for (let i = b * step; i < (b + 1) * step && i < data.length; i++) max = Math.max(max, Math.abs(data[i] ?? 0));
+      peaks.push(max);
+    }
+    const top = Math.max(...peaks, 0.01);
+    return peaks.map((p) => p / top);
+  } finally {
+    void ctx.close();
+  }
+}
+
+export type VoiceSampleReport = ReferenceAudioReport;
+
+/**
+ * Decode and inspect a reference clip locally. The report is advisory; provider
+ * validation remains authoritative. No audio leaves the browser in this function.
+ */
+export async function inspectVoiceSample(blob: Blob): Promise<VoiceSampleReport> {
+  const context = new window.AudioContext();
+  try {
+    const audio = await context.decodeAudioData(await blob.arrayBuffer());
+    const channelData = Array.from(
+      { length: audio.numberOfChannels },
+      (_, channel) => audio.getChannelData(channel),
+    );
+    return assessReferenceAudio(channelData, audio.sampleRate);
+  } finally {
+    void context.close();
+  }
+}
+
+/** Decode an uploaded/recorded clip and normalize its container to mono 24 kHz PCM WAV. */
+export async function toWav(blob: Blob): Promise<Blob> {
+  const decodeContext = new window.AudioContext();
+
+  try {
+    const sourceBuffer = await decodeContext.decodeAudioData(await blob.arrayBuffer());
+    const targetSampleRate = 24000;
+    // Keep the upload small and match Sarvam's 60-second processing window.
+    const usableDuration = Math.min(sourceBuffer.duration, 60);
+    const frameCount = Math.max(1, Math.ceil(usableDuration * targetSampleRate));
+    const offlineContext = new OfflineAudioContext(1, frameCount, targetSampleRate);
+    const source = offlineContext.createBufferSource();
+
+    source.buffer = sourceBuffer;
+    source.connect(offlineContext.destination);
+    source.start(0);
+
+    const rendered = await offlineContext.startRendering();
+    return encodeWav(rendered.getChannelData(0), targetSampleRate);
+  } finally {
+    void decodeContext.close();
+  }
+}
+
+/** Turn a base64 string returned by Sarvam in WAV format into an audio blob. */
+export function base64ToWav(b64: string): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
+/** Turn a base64 MP3 string into an audio blob for legacy callers. */
+export function base64ToMp3(b64: string): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: "audio/mpeg" });
+}
+
+
+/** Encode an AudioBuffer as interleaved 16-bit PCM WAV without collapsing stereo. */
+export function encodeAudioBufferWav(audio: AudioBuffer): Blob {
+  const channels = audio.numberOfChannels;
+  const frames = audio.length;
+  const sampleRate = audio.sampleRate;
+  const blockAlign = channels * 2;
+  const dataBytes = frames * blockAlign;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+  const write = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+
+  write(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, dataBytes, true);
+
+  const channelData = Array.from({ length: channels }, (_, channel) => audio.getChannelData(channel));
+  let offset = 44;
+  for (let frame = 0; frame < frames; frame++) {
+    for (let channel = 0; channel < channels; channel++) {
+      const value = Math.max(-1, Math.min(1, channelData[channel]?.[frame] ?? 0));
+      view.setInt16(offset, value < 0 ? value * 0x8000 : value * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+
+/** Join same-format WAV chunks; an optional equal-power crossfade can soften joins. */
+export async function joinWavChunks(chunks: readonly Blob[], crossfadeMilliseconds = 0): Promise<Blob> {
+  if (chunks.length === 0) throw new Error("No audio chunks were returned.");
+  if (chunks.length === 1) return chunks[0]!;
+  if (!Number.isFinite(crossfadeMilliseconds) || crossfadeMilliseconds < 0 || crossfadeMilliseconds > 100) {
+    throw new RangeError("Crossfade duration must be between 0 and 100 milliseconds.");
+  }
+
+  const context = new window.AudioContext();
+  try {
+    const decoded = await Promise.all(chunks.map(async (chunk) =>
+      context.decodeAudioData(await chunk.arrayBuffer()),
+    ));
+    const joined = crossfadePcmChunks(decoded.map((audio) => ({
+      sampleRate: audio.sampleRate,
+      channels: Array.from(
+        { length: audio.numberOfChannels },
+        (_, channel) => audio.getChannelData(channel),
+      ),
+    })), crossfadeMilliseconds);
+
+    const frameCount = joined.audio.channels[0]!.length;
+    const output = context.createBuffer(joined.audio.channels.length, frameCount, joined.audio.sampleRate);
+    joined.audio.channels.forEach((channel, index) => output.copyToChannel(channel, index));
+    return encodeAudioBufferWav(output);
+  } finally {
+    void context.close();
+  }
+}
+
+/**
+ * Apply gain-only RMS normalization to generated speech. This is not LUFS
+ * mastering and never compresses or EQs the audio. It is deliberately opt-in.
+ */
+export async function normalizeGeneratedAudioLevel(blob: Blob): Promise<Blob> {
+  const context = new window.AudioContext();
+  try {
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    const normalized = normalizePcmAudio({
+      sampleRate: decoded.sampleRate,
+      channels: Array.from(
+        { length: decoded.numberOfChannels },
+        (_, channel) => decoded.getChannelData(channel),
+      ),
+    });
+    const frameCount = normalized.audio.channels[0]!.length;
+    const output = context.createBuffer(normalized.audio.channels.length, frameCount, normalized.audio.sampleRate);
+    normalized.audio.channels.forEach((channel, index) => output.copyToChannel(channel, index));
+    return encodeAudioBufferWav(output);
+  } finally {
+    void context.close();
+  }
+}
+
+/**
+ * Apply a light broadcast-style voice polish to generated speech.
+ * This is intentionally subtle: it improves intelligibility and level without
+ * trying to remove room noise from an already-generated clean TTS signal.
+ */
+export async function enhanceGeneratedVoice(blob: Blob): Promise<Blob> {
+  const decodeContext = new window.AudioContext();
+  try {
+    const decoded = await decodeContext.decodeAudioData(await blob.arrayBuffer());
+    const sampleRate = decoded.sampleRate;
+    const frameCount = decoded.length;
+    const offline = new OfflineAudioContext(decoded.numberOfChannels, frameCount, sampleRate);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+
+    const highPass = offline.createBiquadFilter();
+    highPass.type = "highpass";
+    highPass.frequency.value = 75;
+    highPass.Q.value = 0.707;
+
+    const warmthCut = offline.createBiquadFilter();
+    warmthCut.type = "peaking";
+    warmthCut.frequency.value = 280;
+    warmthCut.Q.value = 0.9;
+    warmthCut.gain.value = -1.5;
+
+    const presence = offline.createBiquadFilter();
+    presence.type = "peaking";
+    presence.frequency.value = 3600;
+    presence.Q.value = 0.85;
+    presence.gain.value = 1.8;
+
+    const compressor = offline.createDynamicsCompressor();
+    compressor.threshold.value = -21;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 2.2;
+    compressor.attack.value = 0.008;
+    compressor.release.value = 0.16;
+
+    source.connect(highPass);
+    highPass.connect(warmthCut);
+    warmthCut.connect(presence);
+    presence.connect(compressor);
+    compressor.connect(offline.destination);
+    source.start(0);
+
+    const rendered = await offline.startRendering();
+    const channelData = Array.from(
+      { length: rendered.numberOfChannels },
+      (_, channel) => rendered.getChannelData(channel),
+    );
+    let peak = 0;
+    for (const data of channelData) {
+      for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i] ?? 0));
+    }
+    const targetPeak = Math.pow(10, -1 / 20);
+    const gain = peak > 0 ? Math.min(2, targetPeak / peak) : 1;
+    for (const data of channelData) {
+      for (let i = 0; i < data.length; i++) data[i] = (data[i] ?? 0) * gain;
+    }
+    return encodeAudioBufferWav(rendered);
+  } finally {
+    void decodeContext.close();
+  }
+}
