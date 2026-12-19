@@ -370,7 +370,7 @@ export const rewriteScript = createServerFn({ method: "POST" })
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "sarvam-105b-conversations",
+        model: "sarvam-105b",
         messages: [
           { role: "system", content: systemPrompt },
           {
