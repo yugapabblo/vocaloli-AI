@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { previewDemoVoice } from "@/lib/sarvam.functions";
 import { setVoicePalette, setVoicePlayback } from "@/lib/vocal-effects";
 import { InkCymaticOrb } from "./InkCymaticOrb";
 
@@ -11,9 +9,8 @@ interface DemoVoice {
   title: string;
   subtitle: string;
   langLabel: string;
-  langCode: "ta-IN" | "en-IN";
-  speaker: "priya" | "rohan" | "aditya" | "kavya";
-  sampleText: string;
+  audioUrl: string;
+  previewSeconds: number;
   colors: [string, string, string];
   glow: string;
 }
@@ -22,48 +19,44 @@ const DEMO_VOICES: DemoVoice[] = [
   {
     id: "tamil-story",
     title: "Tamil Narration",
-    subtitle: "Warm, expressive storytelling in native Tamil",
+    subtitle: "A fixed Tamil voice recording · same sound on every play",
     langLabel: "தமிழ்",
-    langCode: "ta-IN",
-    speaker: "priya",
-    sampleText: "வணக்கம்! இது குரல் ஒலி ஏஐ. உங்கள் சொந்த குரலில் எதையும் பேச வைக்கலாம்.",
+    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/c/c4/Kalki_Koechlin_voice_intro_Tamil.ogg",
+    previewSeconds: 9.2,
     colors: ["#fb923c", "#f43f5e", "#7c2d12"],
     glow: "rgba(249, 115, 22, 0.45)",
   },
   {
     id: "english-conv",
     title: "Conversational",
-    subtitle: "Natural Indian English AI agent for creators & podcasts",
-    langLabel: "EN-IN",
-    langCode: "en-IN",
-    speaker: "rohan",
-    sampleText: "Hey there! Clone your voice in just fifteen seconds and bring any script to life.",
+    subtitle: "A fixed English voice recording · same sound on every play",
+    langLabel: "EN",
+    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/f/fa/Jessamyn_west.ogg",
+    previewSeconds: 10,
     colors: ["#38bdf8", "#818cf8", "#c084fc"],
     glow: "rgba(99, 102, 241, 0.45)",
   },
   {
     id: "tamil-podcast",
     title: "Tamil Podcast",
-    subtitle: "Clear, engaging voice for reels, videos & education",
+    subtitle: "An Anglo-Indian Tamil recording · same sound on every play",
     langLabel: "தமிழ்",
-    langCode: "ta-IN",
-    speaker: "aditya",
-    sampleText: "தமிழ் மற்றும் ஆங்கிலத்தில் மிகத் துல்லியமான குரல் பதிவு இப்போது மிக எளிது.",
+    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/e/e8/Felicia_Shackleton_Speaking_Anglo-Indian_Tamil.webm",
+    previewSeconds: 10,
     colors: ["#34d399", "#06b6d4", "#3b82f6"],
     glow: "rgba(16, 185, 129, 0.4)",
   },
   {
     id: "english-dramatic",
     title: "Characters & Reels",
-    subtitle: "Dynamic vocal depth for dubbing and short-form video",
-    langLabel: "EN-IN",
-    langCode: "en-IN",
-    speaker: "kavya",
-    sampleText: "From dramatic narration to everyday dialogue, every word sounds unmistakably like you.",
+    subtitle: "A fixed English voice recording · same sound on every play",
+    langLabel: "EN",
+    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/4/41/Dan_Schreiber_voice_20140809.ogg",
+    previewSeconds: 7.1,
     colors: ["#f472b6", "#a855f7", "#3b82f6"],
     glow: "rgba(236, 72, 153, 0.45)",
   },
-];
+];;
 
 interface PlaybackGraph {
   source: MediaElementAudioSourceNode;
@@ -85,53 +78,13 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioGraphRef = useRef<PlaybackGraph | null>(null);
-  const blobCacheRef = useRef<Record<string, string>>({});
-  const previewPromisesRef = useRef<Record<string, Promise<string>>>({});
-  const runPreviewDemo = useServerFn(previewDemoVoice);
+  const audioElementsRef = useRef<Record<string, HTMLAudioElement>>({});
+  const audioGraphsRef = useRef<Record<string, PlaybackGraph>>({});
 
-  // Fetch previews ahead of interaction so changing bubbles starts local audio,
-  // rather than waiting for a fresh synthesis request after every click.
-  const getPreviewUrl = (voice: DemoVoice): Promise<string> => {
-    const cachedUrl = blobCacheRef.current[voice.id];
-    if (cachedUrl) return Promise.resolve(cachedUrl);
-
-    const pending = previewPromisesRef.current[voice.id];
-    if (pending) return pending;
-
-    const request = runPreviewDemo({
-      data: {
-        id: voice.id,
-        text: voice.sampleText,
-        language_code: voice.langCode,
-        speaker: voice.speaker,
-      },
-    }).then((res) => {
-      const bin = atob(res.audio);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
-      blobCacheRef.current[voice.id] = url;
-      return url;
-    }).finally(() => {
-      delete previewPromisesRef.current[voice.id];
-    });
-
-    previewPromisesRef.current[voice.id] = request;
-    return request;
-  };
-
+  // Keep per-voice MediaElementAudioSourceNodes alive. Browsers only allow
+  // createMediaElementSource() once for each audio element.
   const disconnectAudioGraph = () => {
-    const graph = audioGraphRef.current;
-    if (!graph) return;
-
     audioGraphRef.current = null;
-    for (const node of [graph.source, graph.analyser, graph.compressor, graph.outputGain]) {
-      try {
-        node.disconnect();
-      } catch {
-        // A node may already have been disconnected during browser cleanup.
-      }
-    }
     setAnalyser(null);
   };
 
@@ -150,15 +103,38 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   };
 
   useEffect(() => {
-    // Warm all four short showcase clips in parallel while the page is idle.
-    // The initial centred orb still waits for the user's first Play click.
-    void Promise.allSettled(DEMO_VOICES.map((voice) => getPreviewUrl(voice)));
+    // Load the fixed recordings immediately. They are reused by the player,
+    // so there is no per-click synthesis request or new audio download.
+    const preloaders = DEMO_VOICES.map((voice) => {
+      const audio = new Audio();
+      audio.crossOrigin = "anonymous";
+      audio.preload = "auto";
+      audio.src = voice.audioUrl;
+      audio.load();
+      audioElementsRef.current[voice.id] = audio;
+      return audio;
+    });
 
     return () => {
       stopPlayback();
-      Object.values(blobCacheRef.current).forEach((url) => URL.revokeObjectURL(url));
-      blobCacheRef.current = {};
-      previewPromisesRef.current = {};
+      preloaders.forEach((audio) => {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+      });
+      audioElementsRef.current = {};
+
+      Object.values(audioGraphsRef.current).forEach((graph) => {
+        for (const node of [graph.source, graph.analyser, graph.compressor, graph.outputGain]) {
+          try {
+            node.disconnect();
+          } catch {
+            // Ignore nodes already disconnected by browser cleanup.
+          }
+        }
+      });
+      audioGraphsRef.current = {};
+
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
       }
@@ -176,73 +152,84 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
     setDemoError("");
 
     try {
-      const url = await getPreviewUrl(voice);
+      const audio = audioElementsRef.current[voice.id];
+      if (!audio) throw new Error("The voice recording has not loaded yet.");
 
-      const audio = new Audio(url);
-      audio.preload = "auto";
+      audio.currentTime = 0;
       audioRef.current = audio;
 
       const AudioCtx =
         window.AudioContext ||
         (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      let releasePlaybackGraph = () => {};
 
       if (AudioCtx) {
         if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
           audioCtxRef.current = new AudioCtx();
         }
+
         const context = audioCtxRef.current;
-        // Resume without blocking the audio start; awaiting this can add a
-        // noticeable pause after the preview has already been downloaded.
         if (context.state === "suspended") {
           void context.resume().catch(() => {});
         }
 
-        const source = context.createMediaElementSource(audio);
-        const node = context.createAnalyser();
-        const compressor = context.createDynamicsCompressor();
-        const outputGain = context.createGain();
+        let graph = audioGraphsRef.current[voice.id];
+        if (!graph) {
+          const source = context.createMediaElementSource(audio);
+          const node = context.createAnalyser();
+          const compressor = context.createDynamicsCompressor();
+          const outputGain = context.createGain();
 
-        node.fftSize = 512;
-        compressor.threshold.setValueAtTime(-12, context.currentTime);
-        compressor.knee.setValueAtTime(10, context.currentTime);
-        compressor.ratio.setValueAtTime(2.4, context.currentTime);
-        compressor.attack.setValueAtTime(0.004, context.currentTime);
-        compressor.release.setValueAtTime(0.18, context.currentTime);
-        outputGain.gain.setValueAtTime(0.88, context.currentTime);
+          node.fftSize = 512;
+          compressor.threshold.setValueAtTime(-12, context.currentTime);
+          compressor.knee.setValueAtTime(10, context.currentTime);
+          compressor.ratio.setValueAtTime(2.4, context.currentTime);
+          compressor.attack.setValueAtTime(0.004, context.currentTime);
+          compressor.release.setValueAtTime(0.18, context.currentTime);
+          outputGain.gain.setValueAtTime(0.88, context.currentTime);
 
-        source.connect(node);
-        node.connect(compressor);
-        compressor.connect(outputGain);
-        outputGain.connect(context.destination);
+          source.connect(node);
+          node.connect(compressor);
+          compressor.connect(outputGain);
+          outputGain.connect(context.destination);
 
-        const graph: PlaybackGraph = { source, analyser: node, compressor, outputGain };
+          graph = { source, analyser: node, compressor, outputGain };
+          audioGraphsRef.current[voice.id] = graph;
+        }
+
         audioGraphRef.current = graph;
-        releasePlaybackGraph = () => {
-          if (audioGraphRef.current !== graph) return;
-          disconnectAudioGraph();
-        };
-        setAnalyser(node);
+        setAnalyser(graph.analyser);
       }
+
+      const finishPlayback = () => {
+        if (audioRef.current !== audio) return;
+        audioRef.current = null;
+        disconnectAudioGraph();
+        setPlayingId(null);
+        setLoadingId(null);
+        setVoicePlayback("voice-showcase", false);
+      };
 
       audio.onplay = () => setVoicePlayback("voice-showcase", true);
       audio.onpause = () => setVoicePlayback("voice-showcase", false);
-      audio.onended = () => {
-        releasePlaybackGraph();
-        setPlayingId(null);
-        setVoicePlayback("voice-showcase", false);
-      };
+      audio.onended = finishPlayback;
       audio.onerror = () => {
-        releasePlaybackGraph();
-        setPlayingId(null);
-        setVoicePlayback("voice-showcase", false);
+        finishPlayback();
+        setDemoError("Could not load this recorded voice sample. Check your connection and try again.");
+      };
+      audio.ontimeupdate = () => {
+        if (audio.currentTime >= voice.previewSeconds) {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.ontimeupdate = null;
+          finishPlayback();
+        }
       };
 
       setLoadingId(null);
       setPlayingId(voice.id);
       await audio.play();
     } catch (err) {
-      console.error("Sarvam demo voice failed:", err);
+      console.error("Recorded demo voice failed:", err);
       disconnectAudioGraph();
       setDemoError(err instanceof Error ? err.message : "Could not play voice preview.");
       setLoadingId(null);
@@ -365,7 +352,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                 </div>
 
                 <p className="mt-4 max-w-md rounded-xl border border-border/60 bg-background/50 px-4 py-2.5 text-center font-tamil text-xs text-muted-foreground">
-                  “{activeVoice.sampleText}”
+                  Fixed recording · the same voice clip plays every time.
                 </p>
 
                 {demoError && (
@@ -378,7 +365,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                 onClick={nextOrb}
                 className="hidden flex-col items-center gap-3 opacity-65 transition hover:scale-105 hover:opacity-100 sm:flex"
               >
-                <InkCymaticOrb colors={nextVoice.colors} isPlaying={false} analyser={null} size={112} />
+                <InkCymaticOrb colors={nextVoice.colors} isPlaying={false} analyser={null} size={156} />
                 <span className="text-xs font-medium text-muted-foreground">{nextVoice.title}</span>
               </button>
             </div>
