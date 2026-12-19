@@ -19,7 +19,7 @@ Official references (recheck before activation because APIs and terms can change
 - Check samples: https://docs.inworld.ai/api-reference/pvcAPI/pvcvoiceservice/check-pvc-voice-samples
 - Train: https://docs.inworld.ai/api-reference/pvcAPI/pvcvoiceservice/train-pvc-voice
 - Training state: https://docs.inworld.ai/api-reference/pvcAPI/pvcvoiceservice/get-pvc-voice
-- Synthesis: https://docs.inworld.ai/api-reference/ttsAPI/tts/tts
+- Synthesis: https://docs.inworld.ai/api-reference/ttsAPI/texttospeech/synthesize-speech
 
 ## Published requirements to account for
 
