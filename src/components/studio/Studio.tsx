@@ -310,6 +310,10 @@ export function Studio() {
   const selectSavedVoice = async (voice: SavedVoice) => {
     const detailsRequestId = ++voiceDetailsRequestRef.current;
     identityTestRequestRef.current += 1;
+    rewriteRequestRef.current += 1;
+    setRewriting(false);
+    setRewritePreview(null);
+    setRewriteError("");
     cloneRequestRef.current += 1;
     generateRequestRef.current += 1;
     setCloning(false);
@@ -468,6 +472,8 @@ export function Studio() {
     // A sample and a selected voice belong to the language they were created for.
     cloneRequestRef.current += 1;
     generateRequestRef.current += 1;
+    rewriteRequestRef.current += 1;
+    setRewriting(false);
     setLang(nextLang);
     setCloneStyle("conversational");
     setOutputLang(nextLang);
@@ -678,11 +684,11 @@ export function Studio() {
       }
 
       const generatedAudio = base64ToWav(result.audio);
-      setOutput(
-        studioMasterToUse
-          ? await enhanceGeneratedVoice(generatedAudio)
-          : generatedAudio,
-      );
+      const finalAudio = studioMasterToUse
+        ? await enhanceGeneratedVoice(generatedAudio)
+        : generatedAudio;
+      if (!isCurrentRequest()) return;
+      setOutput(finalAudio);
     } catch (generationError) {
       if (isCurrentRequest()) {
         setGenerateError(
@@ -1337,6 +1343,7 @@ export function Studio() {
                         onChange={(event) => {
                           setDeliveryStyle(event.target.value as DeliveryStyle);
                           setRewritePreview(null);
+                          setRewriteError("");
                         }}
                         className="h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-foreground outline-none focus:border-primary disabled:opacity-60"
                       >
@@ -1359,6 +1366,7 @@ export function Studio() {
                           onChange={(event) => {
                             setTamilRegister(event.target.value as TamilRegister);
                             setRewritePreview(null);
+                            setRewriteError("");
                           }}
                           className="h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-foreground outline-none focus:border-primary disabled:opacity-60"
                         >
@@ -1440,6 +1448,10 @@ export function Studio() {
                       type="button"
                       onClick={() => {
                         if (outputLang !== "en") {
+                          rewriteRequestRef.current += 1;
+                          setRewriting(false);
+                          setRewritePreview(null);
+                          setRewriteError("");
                           setOutputLang("en");
                           setText("");
                           setOutput(null);
@@ -1461,6 +1473,10 @@ export function Studio() {
                       type="button"
                       onClick={() => {
                         if (outputLang !== "ta") {
+                          rewriteRequestRef.current += 1;
+                          setRewriting(false);
+                          setRewritePreview(null);
+                          setRewriteError("");
                           setOutputLang("ta");
                           setText("");
                           setOutput(null);
