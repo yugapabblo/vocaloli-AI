@@ -37,8 +37,8 @@ const DEMO_VOICES: DemoVoice[] = [
   },
   {
     id: "tamil-podcast",
-    title: "Tamil Podcast",
-    subtitle: "A second Tamil voice sample · same sound on every play",
+    title: "Tamil Diction",
+    subtitle: "A native Tamil pronunciation sample · same sound on every play",
     langLabel: "தமிழ்",
     previewSeconds: 13,
     colors: ["#34d399", "#06b6d4", "#3b82f6"],
