@@ -64,6 +64,9 @@ export function analyzePcmChannels(
     for (const channel of channels) {
       for (let frame = windowStart; frame < windowEnd; frame++) {
         const sample = channel[frame] ?? 0;
+        if (!Number.isFinite(sample)) {
+          throw new RangeError("Audio samples must be finite numbers.");
+        }
         const magnitude = Math.abs(sample);
 
         squareSum += sample * sample;
