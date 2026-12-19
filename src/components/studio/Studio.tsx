@@ -20,13 +20,13 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
-import { base64ToMp3, toWav, type VoiceSampleReport } from "@/lib/audio";
+import { base64ToMp3, enhanceGeneratedVoice, toWav, type VoiceSampleReport } from "@/lib/audio";
 import { createVoice, deleteVoice, generateSpeech, getVoiceDetails } from "@/lib/sarvam.functions";
 import { supabase, type SavedVoice } from "@/lib/supabase";
 import { AuthCard } from "./AuthCard";
 import { Recorder } from "./Recorder";
 import { WavePlayer } from "./WavePlayer";
-import { SCRIPTS, type Lang } from "./scripts";
+import { makeTamilConversational, SCRIPTS, type Lang } from "./scripts";
 
 const SARVAM_LANG: Record<Lang, "en-IN" | "ta-IN"> = {
   en: "en-IN",
@@ -608,7 +608,7 @@ export function Studio() {
         throw new Error("The speech service returned an empty audio response.");
       }
 
-      setOutput(base64ToMp3(result.audio));
+      setOutput(await enhanceGeneratedVoice(base64ToMp3(result.audio)));
     } catch (generationError) {
       if (isCurrentRequest()) {
         setGenerateError(
@@ -1227,6 +1227,28 @@ export function Studio() {
                       setGenerateError("");
                     }}
                   />
+                  {outputLang === "ta" && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">
+                        Want a more casual spoken-Tamil delivery?
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={generating || !text.trim()}
+                        onClick={() => {
+                          setText((current) => makeTamilConversational(current));
+                          setOutput(null);
+                          setGenerateError("");
+                        }}
+                        className="rounded-lg"
+                      >
+                        <Sparkles className="mr-2 size-3.5" />
+                        Make conversational Tamil
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="rounded-2xl border border-white/5 bg-black/30 p-5">
