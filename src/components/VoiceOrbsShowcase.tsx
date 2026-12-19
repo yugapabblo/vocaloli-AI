@@ -11,6 +11,7 @@ interface DemoVoice {
   title: string;
   subtitle: string;
   langLabel: string;
+  sampleText?: string;
   previewSeconds: number;
   colors: [string, string, string];
   glow: string;
@@ -22,7 +23,8 @@ const DEMO_VOICES: DemoVoice[] = [
     title: "Tamil Narration",
     subtitle: "A fixed Tamil voice recording · same sound on every play",
     langLabel: "தமிழ்",
-    previewSeconds: 9.2,
+    sampleText: "வணக்கம், இது பைப்பர் தமிழ் மாதிரிகளின் ஒப்பீட்டு சோதனை. இந்த வாக்கியம் ஒவ்வொரு குரல் மாதிரியிலும் ஒரே மாதிரியாக உருவாக்கப்படுகிறது.",
+    previewSeconds: 60,
     colors: ["#fb923c", "#f43f5e", "#7c2d12"],
     glow: "rgba(249, 115, 22, 0.45)",
   },
@@ -390,7 +392,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                 </div>
 
                 <p className="mt-4 max-w-md rounded-xl border border-border/60 bg-background/50 px-4 py-2.5 text-center font-tamil text-xs text-muted-foreground">
-                  Fixed recording · the same voice clip plays every time.
+                  {activeVoice.sampleText ?? "Fixed recording · the same voice clip plays every time."}
                   <a href="/audio-credits.html" target="_blank" rel="noreferrer" className="ml-2 underline underline-offset-2 hover:text-foreground">
                     Audio credits
                   </a>
