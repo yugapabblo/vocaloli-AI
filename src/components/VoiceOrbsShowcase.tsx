@@ -39,10 +39,10 @@ const DEMO_VOICES: DemoVoice[] = [
   {
     id: "tamil-podcast",
     title: "Tamil Podcast",
-    subtitle: "An Anglo-Indian Tamil recording · same sound on every play",
+    subtitle: "A second Tamil voice sample · same sound on every play",
     langLabel: "தமிழ்",
-    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/e/e8/Felicia_Shackleton_Speaking_Anglo-Indian_Tamil.webm",
-    previewSeconds: 10,
+    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/9/9c/Zha.ogg",
+    previewSeconds: 13,
     colors: ["#34d399", "#06b6d4", "#3b82f6"],
     glow: "rgba(16, 185, 129, 0.4)",
   },
@@ -56,8 +56,7 @@ const DEMO_VOICES: DemoVoice[] = [
     colors: ["#f472b6", "#a855f7", "#3b82f6"],
     glow: "rgba(236, 72, 153, 0.45)",
   },
-];;
-
+];
 interface PlaybackGraph {
   source: MediaElementAudioSourceNode;
   analyser: AnalyserNode;
@@ -353,6 +352,9 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
 
                 <p className="mt-4 max-w-md rounded-xl border border-border/60 bg-background/50 px-4 py-2.5 text-center font-tamil text-xs text-muted-foreground">
                   Fixed recording · the same voice clip plays every time.
+                  <a href="/audio-credits.html" target="_blank" rel="noreferrer" className="ml-2 underline underline-offset-2 hover:text-foreground">
+                    Audio credits
+                  </a>
                 </p>
 
                 {demoError && (
