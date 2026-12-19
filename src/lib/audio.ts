@@ -209,7 +209,15 @@ export async function toWav(blob: Blob): Promise<Blob> {
   }
 }
 
-/** Turn a base64 string into an MP3 blob. */
+/** Turn a base64 string returned by Sarvam in WAV format into an audio blob. */
+export function base64ToWav(b64: string): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
+/** Turn a base64 MP3 string into an audio blob for legacy callers. */
 export function base64ToMp3(b64: string): Blob {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
@@ -217,6 +225,45 @@ export function base64ToMp3(b64: string): Blob {
   return new Blob([bytes], { type: "audio/mpeg" });
 }
 
+
+/** Encode an AudioBuffer as interleaved 16-bit PCM WAV without collapsing stereo. */
+export function encodeAudioBufferWav(audio: AudioBuffer): Blob {
+  const channels = audio.numberOfChannels;
+  const frames = audio.length;
+  const sampleRate = audio.sampleRate;
+  const blockAlign = channels * 2;
+  const dataBytes = frames * blockAlign;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+  const write = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+
+  write(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, dataBytes, true);
+
+  const channelData = Array.from({ length: channels }, (_, channel) => audio.getChannelData(channel));
+  let offset = 44;
+  for (let frame = 0; frame < frames; frame++) {
+    for (let channel = 0; channel < channels; channel++) {
+      const value = Math.max(-1, Math.min(1, channelData[channel]?.[frame] ?? 0));
+      view.setInt16(offset, value < 0 ? value * 0x8000 : value * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
 
 /**
  * Apply a light broadcast-style voice polish to generated speech.
@@ -229,7 +276,7 @@ export async function enhanceGeneratedVoice(blob: Blob): Promise<Blob> {
     const decoded = await decodeContext.decodeAudioData(await blob.arrayBuffer());
     const sampleRate = decoded.sampleRate;
     const frameCount = decoded.length;
-    const offline = new OfflineAudioContext(1, frameCount, sampleRate);
+    const offline = new OfflineAudioContext(decoded.numberOfChannels, frameCount, sampleRate);
     const source = offline.createBufferSource();
     source.buffer = decoded;
 
@@ -265,14 +312,20 @@ export async function enhanceGeneratedVoice(blob: Blob): Promise<Blob> {
     source.start(0);
 
     const rendered = await offline.startRendering();
-    const mono = rendered.getChannelData(0);
+    const channelData = Array.from(
+      { length: rendered.numberOfChannels },
+      (_, channel) => rendered.getChannelData(channel),
+    );
     let peak = 0;
-    for (let i = 0; i < mono.length; i++) peak = Math.max(peak, Math.abs(mono[i] ?? 0));
+    for (const data of channelData) {
+      for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i] ?? 0));
+    }
     const targetPeak = Math.pow(10, -1 / 20);
     const gain = peak > 0 ? Math.min(2, targetPeak / peak) : 1;
-    const normalized = new Float32Array(mono.length);
-    for (let i = 0; i < mono.length; i++) normalized[i] = (mono[i] ?? 0) * gain;
-    return encodeWav(normalized, sampleRate);
+    for (const data of channelData) {
+      for (let i = 0; i < data.length; i++) data[i] = (data[i] ?? 0) * gain;
+    }
+    return encodeAudioBufferWav(rendered);
   } finally {
     void decodeContext.close();
   }
