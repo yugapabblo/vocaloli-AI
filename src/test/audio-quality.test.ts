@@ -51,6 +51,7 @@ describe("audio signal quality measurements", () => {
     expect(() => analyzePcmChannels([], 24000)).toThrow("At least one audio channel");
     expect(() => analyzePcmChannels([new Float32Array()], 24000)).toThrow("at least one sample");
     expect(() => analyzePcmChannels([Float32Array.from([0.1])], 0)).toThrow("positive integer");
+    expect(() => analyzePcmChannels([Float32Array.from([Number.NaN])], 1000)).toThrow("finite numbers");
   });
 
   it("returns a stable floor for completely silent audio", () => {
