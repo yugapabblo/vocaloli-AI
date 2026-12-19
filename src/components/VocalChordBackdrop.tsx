@@ -65,49 +65,14 @@ function createThud(context: AudioContext, startAt: number, intensity = 1) {
   textureOscillator.stop(now + 0.21);
 }
 
-const VOICE_PREVIEW_SELECTOR = [
-  "[data-no-click-thud]",
-  "[data-voice-preview]",
-  "[data-voice-demo]",
-  "[data-voice-review]",
-  "[data-audio-preview]",
-  '[data-testid*="voice-preview" i]',
-  '[data-testid*="voice-demo" i]',
-  '[data-testid*="voice-review" i]',
-  '[class*="voice-preview" i]',
-  '[class*="voice-demo" i]',
-  '[class*="voice-review" i]',
-  '[class*="voice-sample" i]',
-  '[class*="voice-card" i]',
-].join(", ");
+function isGeneratedScriptOutputControl(control: HTMLElement) {
+  return Boolean(control.closest("[data-generated-script-output]"));
+}
 
-function isVoicePreviewControl(control: HTMLElement) {
-  if (control.closest(VOICE_PREVIEW_SELECTOR) || control.closest("audio, video")) return true;
-
-  const describesVoicePreview = (value: string) =>
-    /\b(?:voice|clone|cloned|generated\s+voice)\b/i.test(value) &&
-    /\b(?:play|playback|listen|preview|review|demo|sample)\b/i.test(value);
-
-  const controlDescription = [
-    control.getAttribute("aria-label"),
-    control.getAttribute("title"),
-    control.getAttribute("data-testid"),
-    control.getAttribute("data-action"),
-    control.innerText,
-  ].filter(Boolean).join(" ");
-
-  if (describesVoicePreview(controlDescription)) return true;
-
-  let ancestor = control.parentElement;
-  for (let depth = 0; ancestor && depth < 4; depth += 1) {
-    if (ancestor.matches("main, body, html")) break;
-    if (ancestor.querySelector("audio, video, [data-audio-player]")) return true;
-    const containerText = (ancestor.innerText || ancestor.textContent || "").trim();
-    if (containerText.length <= 900 && describesVoicePreview(containerText)) return true;
-    ancestor = ancestor.parentElement;
-  }
-
-  return false;
+function isGeneratedScriptOutputPlaying() {
+  const outputPlayer = document.querySelector<HTMLElement>("[data-generated-script-output]");
+  const audio = outputPlayer?.querySelector("audio");
+  return Boolean(audio && !audio.paused && !audio.ended);
 }
 
 const clamp = (value: number, min: number, max: number) =>
@@ -462,7 +427,7 @@ export function VocalChordBackdrop() {
       if ("disabled" in control && Boolean((control as HTMLButtonElement).disabled)) return;
 
       addPulse(1.08);
-      if (!isVoicePreviewControl(control)) playButtonThud();
+      if (!isGeneratedScriptOutputControl(control) && !isGeneratedScriptOutputPlaying()) playButtonThud();
     };
 
     const handleVoiceState = (event: Event) => {
