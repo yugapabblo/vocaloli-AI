@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { assessProfessionalDataset, type ProfessionalDatasetLimits } from "@/lib/professional-voice-dataset";
+import {
+  assessProfessionalDataset,
+  chunkProfessionalSamples,
+  type ProfessionalDatasetLimits,
+} from "@/lib/professional-voice-dataset";
 
 const limits: ProfessionalDatasetLimits = {
   minimumTotalDurationSeconds: 600,
@@ -42,7 +46,7 @@ describe("professional voice dataset preflight", () => {
     const report = assessProfessionalDataset([sample(599)], "en-US", limits);
 
     expect(report.ready).toBe(false);
-    expect(report.errors.join(" ")).toContain("Add at least 1 more seconds");
+    expect(report.errors.join(" ")).toContain("Add at least 1 more second");
   });
 
   it("rejects unsupported languages", () => {
@@ -78,6 +82,13 @@ describe("professional voice dataset preflight", () => {
     expect(report.ready).toBe(false);
     expect(report.errors.join(" ")).toContain("per-file size limit");
     expect(report.errors.join(" ")).toContain("total storage limit");
+  });
+
+  it("splits samples into bounded upload batches without losing order", () => {
+    const samples = [1, 2, 3, 4, 5];
+    expect(chunkProfessionalSamples(samples, 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunkProfessionalSamples([], 2)).toEqual([]);
+    expect(() => chunkProfessionalSamples(samples, 0)).toThrow("positive integer");
   });
 
   it("rejects invalid provider limits", () => {
