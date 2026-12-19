@@ -4,8 +4,8 @@ import { z } from "zod";
 
 const DEMO_AUDIO_ASSETS = {
   "tamil-story": {
-    url: "https://upload.wikimedia.org/wikipedia/commons/c/c4/Kalki_Koechlin_voice_intro_Tamil.ogg",
-    mimeType: "audio/ogg",
+    url: "https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium/resolve/main/sample.wav",
+    mimeType: "audio/wav",
   },
   "english-conv": {
     url: "https://upload.wikimedia.org/wikipedia/commons/f/fa/Jessamyn_west.ogg",
@@ -39,7 +39,7 @@ async function loadDemoAudio(id: DemoAudioId): Promise<CachedDemoAudio> {
   const asset = DEMO_AUDIO_ASSETS[id];
   const request = (async () => {
     const response = await fetch(asset.url, {
-      headers: { Accept: "audio/ogg, audio/*;q=0.9, */*;q=0.8" },
+      headers: { Accept: "audio/wav, audio/*;q=0.9, */*;q=0.8" },
     });
 
     if (!response.ok) {
