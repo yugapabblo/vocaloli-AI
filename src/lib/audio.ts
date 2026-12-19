@@ -153,8 +153,16 @@ export async function inspectVoiceSample(blob: Blob): Promise<VoiceSampleReport>
     if (estimatedSpeechSeconds < 4 || speechRatio < 0.4) {
       warnings.push("Speak continuously for a little longer and avoid long silent gaps.");
     }
+    if (rmsDbfs < -23) {
+      warnings.push("The recording level is below Sarvam's recommended range (about -23 to -18 dBFS RMS). Speak a little closer or raise microphone input slightly.");
+    } else if (rmsDbfs > -18) {
+      warnings.push("The recording level is above Sarvam's recommended range (about -23 to -18 dBFS RMS). Lower microphone input slightly.");
+    }
+    if (peakDbfs > -3) {
+      warnings.push("Peaks are above Sarvam's recommended -3 dBFS headroom. Reduce microphone input slightly.");
+    }
     if (clippedPercent > 1) {
-      warnings.push("The recording appears clipped. Move slightly farther from the microphone.");
+      warnings.push("The recording appears clipped. Move slightly farther from the microphone and record again.");
     }
     if (rmsDbfs <= -55) {
       warnings.push("The recording is almost silent. Check microphone input and record again.");
