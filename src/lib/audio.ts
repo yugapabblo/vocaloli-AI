@@ -216,3 +216,64 @@ export function base64ToMp3(b64: string): Blob {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: "audio/mpeg" });
 }
+
+
+/**
+ * Apply a light broadcast-style voice polish to generated speech.
+ * This is intentionally subtle: it improves intelligibility and level without
+ * trying to remove room noise from an already-generated clean TTS signal.
+ */
+export async function enhanceGeneratedVoice(blob: Blob): Promise<Blob> {
+  const decodeContext = new window.AudioContext();
+  try {
+    const decoded = await decodeContext.decodeAudioData(await blob.arrayBuffer());
+    const sampleRate = decoded.sampleRate;
+    const frameCount = decoded.length;
+    const offline = new OfflineAudioContext(1, frameCount, sampleRate);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+
+    const highPass = offline.createBiquadFilter();
+    highPass.type = "highpass";
+    highPass.frequency.value = 75;
+    highPass.Q.value = 0.707;
+
+    const warmthCut = offline.createBiquadFilter();
+    warmthCut.type = "peaking";
+    warmthCut.frequency.value = 280;
+    warmthCut.Q.value = 0.9;
+    warmthCut.gain.value = -1.5;
+
+    const presence = offline.createBiquadFilter();
+    presence.type = "peaking";
+    presence.frequency.value = 3600;
+    presence.Q.value = 0.85;
+    presence.gain.value = 1.8;
+
+    const compressor = offline.createDynamicsCompressor();
+    compressor.threshold.value = -21;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 2.2;
+    compressor.attack.value = 0.008;
+    compressor.release.value = 0.16;
+
+    source.connect(highPass);
+    highPass.connect(warmthCut);
+    warmthCut.connect(presence);
+    presence.connect(compressor);
+    compressor.connect(offline.destination);
+    source.start(0);
+
+    const rendered = await offline.startRendering();
+    const mono = rendered.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < mono.length; i++) peak = Math.max(peak, Math.abs(mono[i] ?? 0));
+    const targetPeak = Math.pow(10, -1 / 20);
+    const gain = peak > 0 ? Math.min(2, targetPeak / peak) : 1;
+    const normalized = new Float32Array(mono.length);
+    for (let i = 0; i < mono.length; i++) normalized[i] = (mono[i] ?? 0) * gain;
+    return encodeWav(normalized, sampleRate);
+  } finally {
+    void decodeContext.close();
+  }
+}
