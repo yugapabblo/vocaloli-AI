@@ -11,7 +11,6 @@ interface DemoVoice {
   title: string;
   subtitle: string;
   langLabel: string;
-  audioUrl: string;
   previewSeconds: number;
   colors: [string, string, string];
   glow: string;
@@ -23,7 +22,6 @@ const DEMO_VOICES: DemoVoice[] = [
     title: "Tamil Narration",
     subtitle: "A fixed Tamil voice recording · same sound on every play",
     langLabel: "தமிழ்",
-    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/c/c4/Kalki_Koechlin_voice_intro_Tamil.ogg",
     previewSeconds: 9.2,
     colors: ["#fb923c", "#f43f5e", "#7c2d12"],
     glow: "rgba(249, 115, 22, 0.45)",
@@ -33,7 +31,6 @@ const DEMO_VOICES: DemoVoice[] = [
     title: "Conversational",
     subtitle: "A fixed English voice recording · same sound on every play",
     langLabel: "EN",
-    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/f/fa/Jessamyn_west.ogg",
     previewSeconds: 10,
     colors: ["#38bdf8", "#818cf8", "#c084fc"],
     glow: "rgba(99, 102, 241, 0.45)",
@@ -43,7 +40,6 @@ const DEMO_VOICES: DemoVoice[] = [
     title: "Tamil Podcast",
     subtitle: "A second Tamil voice sample · same sound on every play",
     langLabel: "தமிழ்",
-    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/9/9c/Zha.ogg",
     previewSeconds: 13,
     colors: ["#34d399", "#06b6d4", "#3b82f6"],
     glow: "rgba(16, 185, 129, 0.4)",
@@ -53,7 +49,6 @@ const DEMO_VOICES: DemoVoice[] = [
     title: "Characters & Reels",
     subtitle: "A fixed English voice recording · same sound on every play",
     langLabel: "EN",
-    audioUrl: "https://upload.wikimedia.org/wikipedia/commons/4/41/Dan_Schreiber_voice_20140809.ogg",
     previewSeconds: 7.1,
     colors: ["#f472b6", "#a855f7", "#3b82f6"],
     glow: "rgba(236, 72, 153, 0.45)",
@@ -83,6 +78,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   const audioGraphsRef = useRef<Record<string, PlaybackGraph>>({});
   const audioPromisesRef = useRef<Record<string, Promise<HTMLAudioElement>>>({});
   const audioObjectUrlsRef = useRef<string[]>([]);
+  const loadGenerationRef = useRef(0);
   const loadDemoAudio = useServerFn(getDemoAudio);
 
   // Download each fixed clip through the same-origin server function, then
@@ -94,8 +90,13 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
     const pending = audioPromisesRef.current[voice.id];
     if (pending) return pending;
 
+    const generation = loadGenerationRef.current;
     const request = loadDemoAudio({ data: { id: voice.id as "tamil-story" | "english-conv" | "tamil-podcast" | "english-dramatic" } })
       .then((result) => {
+        if (generation !== loadGenerationRef.current) {
+          throw new Error("The voice showcase has been refreshed.");
+        }
+
         const binary = atob(result.audio);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i += 1) {
@@ -144,11 +145,13 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
   };
 
   useEffect(() => {
+    loadGenerationRef.current += 1;
     // Load all four small fixed recordings ahead of interaction. The server
     // caches each file and the browser keeps its local Blob URL for this visit.
     void Promise.allSettled(DEMO_VOICES.map((voice) => getAudioElement(voice)));
 
     return () => {
+      loadGenerationRef.current += 1;
       stopPlayback();
       Object.values(audioElementsRef.current).forEach((audio) => {
         audio.pause();
