@@ -45,15 +45,15 @@ describe("voice quality benchmark", () => {
     ).toBeNull();
   });
 
-  it("rounds the average to two decimal places", () => {
+  it("returns a stable averaged score", () => {
     expect(
       calculateVoiceQualityScore({
         pronunciation: 5,
         naturalness: 4,
         prosody: 4,
-        consistency: 3,
+        consistency: 4,
         artifactControl: 4,
       }),
-    ).toBe(4);
+    ).toBe(4.2);
   });
 });
