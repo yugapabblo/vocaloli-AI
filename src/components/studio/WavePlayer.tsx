@@ -9,11 +9,13 @@ export function WavePlayer({
   filename,
   showDownload = true,
   onPlaybackError,
+  generatedScriptOutput = false,
 }: {
   blob: Blob | string;
   filename: string;
   showDownload?: boolean;
   onPlaybackError?: () => void;
+  generatedScriptOutput?: boolean;
 }) {
   const [url, setUrl] = useState("");
   const [peaks, setPeaks] = useState<number[]>([]);
@@ -68,7 +70,7 @@ export function WavePlayer({
   };
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-background/60 p-3">
+    <div data-generated-script-output={generatedScriptOutput ? "true" : undefined} className="flex items-center gap-3 rounded-xl border border-border bg-background/60 p-3">
       <audio
         ref={audioRef}
         src={url || undefined}
