@@ -1335,6 +1335,7 @@ export function Studio() {
                   <WavePlayer
                     blob={output}
                     filename={(name.trim() || "vocal-oli") + "-speech.mp3"}
+                    generatedScriptOutput
                   />
                 )}
               </div>
