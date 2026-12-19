@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { base64ToWav, encodeAudioBufferWav } from "@/lib/audio";
 import { MAX_TEXT, speechForm, unwrap } from "@/lib/sarvam.functions";
 
 describe("Sarvam voice API", () => {
@@ -16,9 +17,40 @@ describe("Sarvam voice API", () => {
     expect(MAX_TEXT).toBe(1000);
   });
 
-  it("enables Sarvam transcription verification for generated speech", () => {
+  it("requests uncompressed WAV and enables transcription and silence checks", () => {
     const form = speechForm({ voice_id: "svc-abc", text: "Hello, this is my voice.", language_code: "en-IN" });
+    expect(form.get("output_audio_codec")).toBe("wav");
     expect(form.get("enable_qc")).toBe("true");
+    expect(form.get("enable_vad")).toBe("true");
+    expect(form.get("enable_text_normalization")).toBe("true");
+  });
+
+  it("encodes both channels in the WAV file without downmixing", () => {
+    const left = new Float32Array([-1, 0.5]);
+    const right = new Float32Array([1, -0.5]);
+    const audioBuffer = {
+      numberOfChannels: 2,
+      length: 2,
+      sampleRate: 22050,
+      getChannelData: (channel: number) => (channel === 0 ? left : right),
+    } as unknown as AudioBuffer;
+
+    const wav = encodeAudioBufferWav(audioBuffer);
+    return wav.arrayBuffer().then((bytes) => {
+      const view = new DataView(bytes);
+      expect(String.fromCharCode(...new Uint8Array(bytes, 0, 4))).toBe("RIFF");
+      expect(view.getUint16(22, true)).toBe(2);
+      expect(view.getUint32(24, true)).toBe(22050);
+      expect(view.getUint16(32, true)).toBe(4);
+      expect(view.getInt16(44, true)).toBe(-32768);
+      expect(view.getInt16(46, true)).toBe(32767);
+      expect(view.getInt16(48, true)).toBe(16383);
+      expect(view.getInt16(50, true)).toBe(-16384);
+    });
+  });
+
+  it("wraps Sarvam WAV payloads in the correct MIME type", () => {
+    expect(base64ToWav("UklGRg==").type).toBe("audio/wav");
   });
 
   it.each([
