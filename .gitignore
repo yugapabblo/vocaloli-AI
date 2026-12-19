@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.output/
+.env
+.env.*
+!.env.example
+reports/
+benchmark-audio/
+__pycache__/
+*.pyc
+.DS_Store
+
+benchmark-packs/
