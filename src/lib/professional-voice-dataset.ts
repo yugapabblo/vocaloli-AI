@@ -32,6 +32,22 @@ export type ProfessionalDatasetAssessment = {
   warnings: string[];
 };
 
+/** Split files into bounded upload groups without changing file contents. */
+export function chunkProfessionalSamples<T>(
+  samples: readonly T[],
+  maximumBatchSize = 10,
+): T[][] {
+  if (!Number.isInteger(maximumBatchSize) || maximumBatchSize <= 0) {
+    throw new RangeError("The upload batch size must be a positive integer.");
+  }
+
+  const batches: T[][] = [];
+  for (let offset = 0; offset < samples.length; offset += maximumBatchSize) {
+    batches.push(samples.slice(offset, offset + maximumBatchSize));
+  }
+  return batches;
+}
+
 export function assessProfessionalDataset(
   samples: readonly ProfessionalDatasetSample[],
   language: string,
