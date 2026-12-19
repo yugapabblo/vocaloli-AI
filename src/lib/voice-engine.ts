@@ -1,13 +1,15 @@
 /**
  * Provider-neutral voice engine contract.
  *
- * This module deliberately contains no provider URLs, credentials or network
- * calls. Provider adapters belong on the server and should implement this
- * contract only after their account, age, consent and commercial-use
- * requirements have been independently satisfied.
+ * Provider adapters belong on the server and should implement this contract
+ * only after the operator is eligible under provider terms and all consent,
+ * privacy, commercial-use and deployment requirements are satisfied.
+ *
+ * This file intentionally contains no provider URLs, credentials or network
+ * calls. The default provider remains disabled.
  */
 
-export type VoiceLanguage = "en-IN" | "ta-IN";
+export type VoiceLanguage = "en-IN" | "en-US" | "ta-IN";
 export type VoiceCloneMode = "instant" | "professional";
 
 export type VoiceProviderCapabilities = {
@@ -16,6 +18,7 @@ export type VoiceProviderCapabilities = {
   /** Languages explicitly supported by its speech-generation endpoint. */
   synthesisLanguages: readonly VoiceLanguage[];
   cloneModes: readonly VoiceCloneMode[];
+  professionalVoiceCloning: boolean;
   streaming: boolean;
   voiceDetails: boolean;
   voiceDeletion: boolean;
@@ -60,10 +63,72 @@ export type DeleteVoiceInput = {
 
 export type StreamSpeechInput = GenerateSpeechInput;
 
+export type ProfessionalVoiceState =
+  | "draft"
+  | "queued"
+  | "training"
+  | "ready"
+  | "failed";
+
+export type ProfessionalVoiceSample = {
+  file: Blob;
+  fileName: string;
+  mimeType: string;
+  /** Duration measured from decoded audio, not inferred from the file name. */
+  durationSeconds: number;
+};
+
+export type CreateProfessionalVoiceDraftInput = {
+  name: string;
+  language: VoiceLanguage;
+  description?: string;
+  /** Must reference a valid, current consent record on the server. */
+  consentRecordId: string;
+};
+
+export type ProfessionalVoiceDraft = {
+  draftId: string;
+  name: string;
+  language: VoiceLanguage;
+  state: ProfessionalVoiceState;
+};
+
+export type UploadProfessionalVoiceSamplesInput = {
+  draftId: string;
+  samples: readonly ProfessionalVoiceSample[];
+};
+
+export type ProfessionalVoiceSampleCheck = {
+  completed: boolean;
+  blocksTraining: boolean;
+  issues: readonly string[];
+  excludedSampleIds?: readonly string[];
+};
+
+export type ProfessionalVoiceTrainingStatus = {
+  draftId: string;
+  state: ProfessionalVoiceState;
+  /** Provider voice ID is populated only after training is ready. */
+  providerVoiceId?: string;
+  errorMessage?: string;
+  updatedAt?: string;
+};
+
+export interface ProfessionalVoiceOperations {
+  createDraft(input: CreateProfessionalVoiceDraftInput): Promise<ProfessionalVoiceDraft>;
+  uploadSamples(input: UploadProfessionalVoiceSamplesInput): Promise<void>;
+  checkSamples(input: { draftId: string }): Promise<ProfessionalVoiceSampleCheck>;
+  startTraining(input: { draftId: string }): Promise<void>;
+  getTrainingStatus(input: { draftId: string }): Promise<ProfessionalVoiceTrainingStatus>;
+  deleteDraft(input: { draftId: string }): Promise<void>;
+}
+
 export interface VoiceProvider {
   readonly id: string;
   readonly name: string;
   readonly capabilities: VoiceProviderCapabilities;
+  /** Omitted until a professional-cloning adapter is approved and implemented. */
+  readonly professional?: ProfessionalVoiceOperations;
 
   createVoice(input: CreateVoiceInput): Promise<VoiceProfile>;
   generateSpeech(input: GenerateSpeechInput): Promise<GeneratedSpeech>;
@@ -87,14 +152,11 @@ export class VoiceEngineError extends Error {
   }
 }
 
-/**
- * Safe default until a provider adapter has been reviewed and enabled.
- * It deliberately cannot create or generate voices.
- */
 const disabledCapabilities: VoiceProviderCapabilities = Object.freeze({
   cloneLanguages: [],
   synthesisLanguages: [],
   cloneModes: [],
+  professionalVoiceCloning: false,
   streaming: false,
   voiceDetails: false,
   voiceDeletion: false,
@@ -118,12 +180,22 @@ export const disabledVoiceProvider: VoiceProvider = Object.freeze({
   streamSpeech: async (_input: StreamSpeechInput): Promise<ReadableStream<Uint8Array>> => unavailable(),
 });
 
-/**
- * Resolve an explicitly injected, server-configured provider. Passing no
- * provider intentionally returns the disabled implementation.
- */
+/** Passing no provider intentionally selects the fail-closed implementation. */
 export function createVoiceEngine(provider?: VoiceProvider): VoiceProvider {
   return provider ?? disabledVoiceProvider;
+}
+
+export function requireProfessionalVoiceOperations(
+  provider: VoiceProvider,
+): ProfessionalVoiceOperations {
+  if (!provider.capabilities.professionalVoiceCloning || !provider.professional) {
+    throw new VoiceEngineError(
+      "VOICE_OPERATION_UNSUPPORTED",
+      "Professional voice cloning is not configured for this provider.",
+    );
+  }
+
+  return provider.professional;
 }
 
 /** Validate a provider response before persisting its profile in the vault. */
@@ -134,7 +206,7 @@ export function validateVoiceProfile(profile: VoiceProfile): VoiceProfile {
   if (!profile.name.trim()) {
     throw new VoiceEngineError("VOICE_PROVIDER_ERROR", "The provider returned an empty voice name.");
   }
-  if (profile.language !== "en-IN" && profile.language !== "ta-IN") {
+  if (profile.language !== "en-IN" && profile.language !== "en-US" && profile.language !== "ta-IN") {
     throw new VoiceEngineError("VOICE_PROVIDER_ERROR", "The provider returned an unsupported language.");
   }
   if (profile.cloneMode !== "instant" && profile.cloneMode !== "professional") {
