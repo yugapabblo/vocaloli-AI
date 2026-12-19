@@ -313,13 +313,13 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
 
         {tab === "voices" && (
           <div className="relative flex flex-col items-center">
-            <div className="my-6 flex w-full items-center justify-center gap-6 sm:gap-14">
+            <div className="my-6 flex w-full items-center justify-center gap-4 sm:gap-10">
               <button
                 type="button"
                 onClick={prevOrb}
                 className="hidden flex-col items-center gap-3 opacity-65 transition hover:scale-105 hover:opacity-100 sm:flex"
               >
-                <InkCymaticOrb colors={prevVoice.colors} isPlaying={false} analyser={null} size={112} />
+                <InkCymaticOrb colors={prevVoice.colors} isPlaying={false} analyser={null} size={156} />
                 <span className="text-xs font-medium text-muted-foreground">{prevVoice.title}</span>
               </button>
 
@@ -335,7 +335,7 @@ export function VoiceOrbsShowcase({ onStartCloning }: { onStartCloning: () => vo
                     colors={activeVoice.colors}
                     isPlaying={playingId === activeVoice.id}
                     analyser={playingId === activeVoice.id ? analyser : null}
-                    size={212}
+                    size={228}
                   />
                   <span className="absolute flex size-14 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-lg transition group-hover:scale-110">
                     {loadingId === activeVoice.id ? (
