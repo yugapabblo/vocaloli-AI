@@ -96,8 +96,10 @@ export function assessProfessionalDataset(
 
   if (totalDurationSeconds < limits.minimumTotalDurationSeconds) {
     const remaining = Math.max(0, limits.minimumTotalDurationSeconds - totalDurationSeconds);
+    const roundedRemaining = Math.ceil(remaining);
+    const unit = roundedRemaining === 1 ? "second" : "seconds";
     errors.push(
-      `Add at least ${Math.ceil(remaining)} more seconds of valid audio to meet the provider minimum.`,
+      `Add at least ${roundedRemaining} more ${unit} of valid audio to meet the provider minimum.`,
     );
   }
 
