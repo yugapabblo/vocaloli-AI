@@ -266,12 +266,16 @@ export function Recorder({
             {quality.canClone ? "Reference sample passed the basic checks" : "Improve this sample before cloning"}
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-5">
             <span>Duration: {quality.durationSeconds.toFixed(1)} s</span>
             <span>Active audio: {quality.estimatedSpeechSeconds.toFixed(1)} s</span>
+            <span>RMS: {quality.rmsDbfs.toFixed(1)} dBFS</span>
             <span>Peak: {quality.peakDbfs.toFixed(1)} dBFS</span>
             <span>Clipped: {quality.clippedPercent.toFixed(2)}%</span>
           </div>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Reference target: roughly -23 to -18 dBFS RMS, with peaks at or below -3 dBFS. Sarvam can auto-level usable clips, but a clean recording gives the model a better starting point.
+          </p>
 
           {quality.warnings.length > 0 ? (
             <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-amber-200/90">
