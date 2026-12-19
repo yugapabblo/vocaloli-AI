@@ -177,8 +177,9 @@ export function Recorder({
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-          Speak naturally, at a steady pace, in a quiet room. Aim for 10–15 seconds with
-          very little silence. Keep the microphone a consistent distance away.
+          For the most faithful clone, record 10–15 seconds of your own normal speaking voice
+          in the accent and delivery you want reproduced. Use one speaker, a quiet room,
+          steady microphone distance and almost no silence. Avoid music, echo and effects.
         </p>
       </div>
 
