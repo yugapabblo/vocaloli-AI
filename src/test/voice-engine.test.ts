@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createVoiceEngine,
   disabledVoiceProvider,
+  requireProfessionalVoiceOperations,
   validateVoiceProfile,
   VoiceEngineError,
   type VoiceProvider,
@@ -15,7 +16,14 @@ describe("provider-neutral voice engine", () => {
     expect(engine.id).toBe("disabled");
     expect(engine.capabilities.cloneLanguages).toEqual([]);
     expect(engine.capabilities.cloneModes).toEqual([]);
+    expect(engine.capabilities.professionalVoiceCloning).toBe(false);
     expect(engine.capabilities.streaming).toBe(false);
+  });
+
+  it("refuses professional operations while the provider is disabled", () => {
+    expect(() => requireProfessionalVoiceOperations(disabledVoiceProvider)).toThrow(
+      "Professional voice cloning is not configured",
+    );
   });
 
   it("does not call a provider when cloning is not configured", async () => {
