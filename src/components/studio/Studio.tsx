@@ -1324,9 +1324,10 @@ export function Studio() {
                     value={text}
                     onChange={(event) => {
                       setText(event.target.value);
+                      rewriteRequestRef.current += 1;
+                      setRewriting(false);
                       setRewritePreview(null);
                       setRewriteError("");
-                      rewriteRequestRef.current += 1;
                       setOutput(null);
                       setGenerateError("");
                     }}
@@ -1341,6 +1342,8 @@ export function Studio() {
                         value={deliveryStyle}
                         disabled={generating || rewriting}
                         onChange={(event) => {
+                          rewriteRequestRef.current += 1;
+                          setRewriting(false);
                           setDeliveryStyle(event.target.value as DeliveryStyle);
                           setRewritePreview(null);
                           setRewriteError("");
@@ -1364,6 +1367,8 @@ export function Studio() {
                           value={tamilRegister}
                           disabled={generating || rewriting}
                           onChange={(event) => {
+                            rewriteRequestRef.current += 1;
+                            setRewriting(false);
                             setTamilRegister(event.target.value as TamilRegister);
                             setRewritePreview(null);
                             setRewriteError("");
@@ -1551,7 +1556,7 @@ export function Studio() {
                   variant="glow"
                   size="lg"
                   className="h-13 w-full rounded-2xl text-base font-semibold shadow-glow"
-                  disabled={!text.trim() || generating}
+                  disabled={!text.trim() || generating || rewriting}
                   onClick={() => void generate()}
                 >
                   {generating ? (
